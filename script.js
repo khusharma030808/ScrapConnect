@@ -1,0 +1,4047 @@
+
+/* =====================================
+   SCRAPCONNECT - COMPLETE JAVASCRIPT
+===================================== */
+
+const STORAGE_KEY = "scrapconnect_requests";
+const TRIPS_KEY = "scrapconnect_trips";
+const ONLINE_KEY = "scrapconnect_collector_online";
+const BASE_LOCATION_KEY = "scrapconnect_collector_base";
+const MAX_CAPACITY_KG = 40;
+const MAX_RADIUS_KM = 1.0;
+const SCRAP_PRICES = {
+    Paper: 12,
+    Cardboard: 8,
+    Plastic: 15,
+    Iron: 25,
+    Metal: 30
+};
+
+let collectorOnline = false;
+let collectorBase = null;
+let isEditingCollectorBase = false;
+let pendingCustomerCoords = null;
+let pendingCollectorCoords = null;
+let isSubmittingRequest = false;
+const selectedPoolIds = new Set();
+
+
+// =====================================
+// LANGUAGE TRANSLATIONS
+// =====================================
+
+const translations = {
+
+    en: {
+        getStarted: "Get Started →",
+        heroTitle: "Give Your Scrap a Second Life.",
+        heroDescription: "Connect with nearby scrap collectors, schedule easy pickups and make recycling simpler for everyone.",
+        journeyTitle: "From Scrap to a Better Tomorrow.",
+        customerRole: "I'm a Customer",
+        collectorRole: "I'm a Collector",
+        customerTitle: "Welcome to ScrapConnect!",
+        collectorTitle: "Welcome, Collector!",
+        schedulePickup: "Schedule a Scrap Pickup",
+        selectMaterial: "Select Scrap Material",
+        weightLabel: "Approximate Weight (kg)",
+        locationLabel: "Pickup Location",
+        landmarkLabel: "Nearby Landmark",
+        submitRequest: "Request Scrap Pickup →",
+        scrapPrices: "Today's Estimated Scrap Prices",
+        availability: "My Availability",
+        goOnline: "Go Online",
+        goOffline: "Go Offline",
+        nearbyRequests: "Nearby Requests",
+        noRequests: "No Pickup Requests Yet",
+        backHome: "← Back to Home",
+        success: "Your pickup request has been submitted successfully!",
+        error: "Please fill in all the details correctly.",
+        payoutPreviewLabel: "Estimated Payout",
+        payoutPrompt: "Select a material and enter weight to see an estimate.",
+        payoutDisclaimer: "Illustrative estimate only. Final amount depends on actual weighing and material quality.",
+        payoutCapacityNote: "Note: Exceeds 40 kg single-trip collector capacity.",
+        duplicateError: "This pickup request is already pending.",
+        cancelSuccess: "Pickup request cancelled.",
+        yourRequests: "My Pickup Requests",
+        customerNoRequests: "Your submitted pickup requests and status updates will appear here.",
+        estimateSubjectNote: "subject to weighing & quality",
+        statusHintPending: "Waiting for a nearby collector to accept.",
+        statusHintAccepted: "Accepted by a collector — pickup scheduled.",
+        statusHintCompleted: "Pickup completed.",
+        statusHintRejected: "Declined by collector. You can submit a new request.",
+        statusHintCancelled: "Cancelled by you.",
+        selectMaterialsLabel: "Scrap Materials & Approximate Weights",
+        chooseMaterial: "Choose material",
+        addMaterialBtn: "+ Add Another Material",
+        totalWeightLabel: "Total Weight",
+        mixedScrapLabel: "Mixed Scrap",
+        selectForPool: "Select for trip",
+        acceptPooledBtn: "Create Planned Trip",
+        clearSelectionBtn: "Clear",
+        pooledBatchNote: "Creating a planned trip accepts the selected requests together in stop order (route mapping/ETAs pending).",
+        plannedTripsTag: "PLANNED TRIPS",
+        plannedTripsTitle: "My Planned Pickup Trips",
+        noPlannedTrips: "No planned trips yet. Select pending requests below to create a trip.",
+        startPickupBtn: "Begin This Pickup",
+        releaseBtn: "Release to Pending",
+        etaPendingNote: "ETA: Pending route mapping",
+        pickupStartedLabel: "Pickup in progress",
+        cutoffBlockedMsg: "This pickup has already begun and can no longer be cancelled.",
+        cancelAcceptedHint: "You can cancel until pickup begins.",
+        moveUpLabel: "Move Up",
+        moveDownLabel: "Move Down",
+        pickupCoordsLabel: "Pickup GPS Location (for 1 km radius matching)",
+        useGpsBtn: "📍 Use Current Location (GPS)",
+        invalidCoordsError: "Please tap 'Use Current Location (GPS)' before submitting so nearby collectors within 1 km can match your request.",
+        gpsLocating: "Getting your current GPS location...",
+        gpsSuccess: "Current GPS location captured.",
+        gpsDenied: "Location access was denied. Please enable location permission in your browser and tap 'Use Current Location (GPS)'.",
+        gpsUnavailable: "Unable to get your current GPS location. Please check device location settings and try again.",
+        gpsUnsupported: "GPS location is not supported in this browser. Nearby 1 km matching requires browser location access.",
+        serviceBaseTitle: "Service-Base Location",
+        serviceBaseSubtitle: "Set a fixed base location to view customer requests within a 1 km radius.",
+        baseLabelInput: "Base Area / Location Label",
+        saveBaseBtn: "Save Base Location",
+        editBaseBtn: "Edit Base Location",
+        cancelBaseEditBtn: "Cancel",
+        baseNotSetShort: "Not Set",
+        radiusMatchingNote: "1 km Haversine radius matching",
+        baseRequiredMessage: "Select My Service Base Location",
+        baseSavedMessage: "Service-base location saved. Showing nearby requests within 1 km.",
+        baseInvalidMessage: "Please enter a base location label and tap 'Use Current Location (GPS)' first.",
+        kmAwayLabel: "km away",
+        noNearbyWithinRadius: "No pickup requests found within 1 km of your saved service-base location.",
+        heroTitleLead: "Give Your Scrap",
+        heroTitleAccent: "a Second Life.",
+        tag: "♻ SMART RECYCLING PLATFORM",
+        heroNote: "🌱 Simple. Smart. Sustainable.",
+        pageTitle: "ScrapConnect | Smart Scrap Collection",
+        footerText: "© 2026 ScrapConnect | Making Recycling Easier 🌱",
+        heroCardTag: "SMART PICKUP",
+        heroCardTitle: "Pickup made simple",
+        heroCardLive: "● Live",
+        heroCardPickupTag: "YOUR PICKUP",
+        heroCardScrapDesc: "Mixed recyclable scrap",
+        heroCardWeight: "15 kg",
+        heroCardCollector: "Nearby collector",
+        heroCardReady: "Ready for pickup",
+        heroCardFooter: "A cleaner neighbourhood starts here.",
+        ourProcess: "OUR PROCESS",
+        journeyDescription: "A simple journey towards responsible recycling.",
+        doorstep: "Your Doorstep",
+        doorstepText: "Submit your scrap pickup request.",
+        nearbyCollector: "Nearby Collector",
+        collectorText: "Get connected with a local collector.",
+        recycling: "Recycling",
+        recyclingText: "Give recyclable materials another life.",
+        whatWeCollect: "WHAT WE COLLECT",
+        materialsTitle: "Every Material Has a Second Chance.",
+        materialsDescription: "Explore common recyclable materials.",
+        paper: "Paper",
+        cardboard: "Cardboard",
+        plastic: "Plastic",
+        metal: "Metal",
+        iron: "Iron",
+        otherMetal: "Other Metal",
+        whyUs: "WHY SCRAPCONNECT?",
+        whyTitle: "Designed for People. Inspired by Nature.",
+        nearbyMatching: "Nearby Matching",
+        nearbyMatchingText: "Connect customers with available local collectors.",
+        flexiblePickups: "Flexible Pickups",
+        flexiblePickupsText: "Choose individual pickups or suitable pooled trips.",
+        multipleLanguages: "Multiple Languages",
+        multipleLanguagesText: "Make the platform accessible to more Indian users.",
+        lowData: "Low Data Usage",
+        lowDataText: "Designed to minimise unnecessary internet consumption.",
+        customerPanel: "CUSTOMER PANEL",
+        customerWelcome: "Turn your recyclable waste into something valuable.",
+        requestDescription: "Tell us what you want to recycle.",
+        samplePrices: "Illustrative demo prices per kg.",
+        priceNote: "These are sample prices for demonstration. Final prices depend on material quality and weight.",
+        requestTrackerTag: "REQUEST TRACKER",
+        collectorPanel: "COLLECTOR PANEL",
+        collectorWelcome: "Find nearby scrap pickup opportunities.",
+        availabilityDescription: "Let nearby customers know when you are available.",
+        vehicleCapacity: "Vehicle Capacity",
+        pickupRequests: "Pickup Requests",
+        pickupOpportunities: "PICKUP OPPORTUNITIES",
+        newRequests: "New nearby requests will appear here.",
+        materialSelectAria: "Scrap Material",
+        weightPlaceholder: "Weight (kg)",
+        weightAria: "Approximate Weight (kg)",
+        removeMaterialTitle: "Remove material",
+        locationPlaceholder: "Enter your area or locality",
+        landmarkPlaceholder: "Enter a nearby landmark",
+        baseLabelPlaceholder: "e.g. Adajan Depot",
+        kgUnit: "kg",
+        estPrefix: "Est.",
+        statusPending: "Pending",
+        statusAccepted: "Accepted",
+        statusRejected: "Rejected",
+        statusCompleted: "Completed",
+        statusCancelled: "Cancelled",
+        tripStatusPlanned: "Planned",
+        tripStatusInProgress: "In Progress",
+        tripStatusCompleted: "Completed",
+        acceptBtn: "Accept",
+        rejectBtn: "Reject",
+        completeBtn: "Mark Completed",
+        cancelBtn: "Cancel",
+        nearLabel: "Near",
+        requestedAtLabel: "Requested at",
+        justNowLabel: "Just now",
+        tripPrefix: "Trip",
+        stopLabel: "Stop",
+        ofLabel: "of",
+        stopsUnit: "stop(s)",
+        activeLoadLabel: "Active load",
+        totalLabel: "Total",
+        availableCountLabel: "Available",
+        loadedCountLabel: "loaded",
+        selectedCountLabel: "selected",
+        projectedLoadLabel: "Projected load",
+        projectedCapacityError: "Projected load ({projected} {kgUnit}) exceeds the {max} {kgUnit} vehicle capacity.",
+        feedbackOnlineFirstAccept: "Please go online before accepting pickup requests.",
+        feedbackOutsideRadius: "Cannot accept: request is outside your 1 km service radius.",
+        feedbackCapacityExceededSingle: "Cannot accept: {reqWeight} {kgUnit} exceeds the {max} {kgUnit} vehicle capacity ({currentLoad} {kgUnit} currently loaded).",
+        feedbackAcceptedSingle: "Pickup accepted ({nextLoad} {kgUnit} / {max} {kgUnit} loaded).",
+        feedbackOnlineFirstTrip: "Please go online before creating a planned trip.",
+        feedbackTripCancelledUnavailable: "Trip creation cancelled: one or more selected requests are no longer pending within 1 km. No requests were accepted.",
+        feedbackTripCancelledCapacity: "Trip creation cancelled: {batchWeight} {kgUnit} exceeds the {max} {kgUnit} vehicle capacity ({currentLoad} {kgUnit} currently loaded). No requests were accepted.",
+        feedbackTripCreated: "{tripLabel} created with {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} loaded).",
+        feedbackPickupStarted: "Pickup started for this customer. Cancellation is now locked for this stop.",
+        feedbackReleasedToPending: "Uncompleted request released back to pending.",
+        feedbackTripOrderUpdated: "Trip stop order updated.",
+        feedbackRequestRejected: "Pickup request rejected.",
+        feedbackRequestCompleted: "Pickup marked as completed. Vehicle capacity updated.",
+        feedbackCollectorOnline: "You are now online and ready to accept pickups.",
+        feedbackCollectorOffline: "You are now offline.",
+        kmUnit: "km",
+        serviceBaseUnavailableError: "Location verification required: no collector service-base GPS location is saved yet, so your 1 km eligibility cannot be verified.",
+        outOfRadiusError: "Pickup request blocked: your GPS location is {distance} {kmUnit} away, which is beyond the {maxRadius} {kmUnit} service area.",
+        feedbackLocationVerificationRequired: "Location verification required: please save your service-base GPS location first.",
+        feedbackRequestCoordsMissing: "Cannot accept: this request does not have valid customer GPS coordinates for 1 km verification."
+    },
+
+    hi: {
+        getStarted: "शुरू करें →",
+        heroTitle: "अपने कबाड़ को दें एक नई ज़िंदगी।",
+        heroDescription: "नज़दीकी कबाड़ीवालों से जुड़ें और आसानी से पिकअप बुक करें।",
+        journeyTitle: "कबाड़ से बेहतर कल की ओर।",
+        customerRole: "मैं ग्राहक हूँ",
+        collectorRole: "मैं कबाड़ीवाला हूँ",
+        customerTitle: "ScrapConnect में आपका स्वागत है!",
+        collectorTitle: "कलेक्टर का स्वागत है!",
+        schedulePickup: "कबाड़ पिकअप बुक करें",
+        selectMaterial: "कबाड़ का प्रकार चुनें",
+        weightLabel: "अनुमानित वज़न (किलो)",
+        locationLabel: "पिकअप का स्थान",
+        landmarkLabel: "नज़दीकी पहचान की जगह",
+        submitRequest: "पिकअप अनुरोध भेजें →",
+        scrapPrices: "आज के अनुमानित कबाड़ के दाम",
+        availability: "मेरी उपलब्धता",
+        goOnline: "ऑनलाइन हों",
+        goOffline: "ऑफलाइन हों",
+        nearbyRequests: "आस-पास के अनुरोध",
+        noRequests: "अभी कोई पिकअप अनुरोध नहीं है",
+        backHome: "← होम पर वापस जाएँ",
+        success: "आपका पिकअप अनुरोध सफलतापूर्वक भेज दिया गया!",
+        error: "कृपया सभी जानकारी सही से भरें।",
+        payoutPreviewLabel: "अनुमानित राशि",
+        payoutPrompt: "अनुमान देखने के लिए सामग्री चुनें और वज़न दर्ज करें।",
+        payoutDisclaimer: "यह केवल अनुमानित राशि है। अंतिम मूल्य वास्तविक तौल और सामग्री की गुणवत्ता पर निर्भर करेगा।",
+        payoutCapacityNote: "नोट: यह एक कलेक्टर ट्रिप की 40 किलो क्षमता से अधिक है।",
+        duplicateError: "यह पिकअप अनुरोध पहले से लंबित है।",
+        cancelSuccess: "पिकअप अनुरोध रद्द कर दिया गया।",
+        yourRequests: "मेरे पिकअप अनुरोध",
+        customerNoRequests: "आपके भेजे गए पिकअप अनुरोध और उनकी स्थिति यहाँ दिखाई देगी।",
+        estimateSubjectNote: "तौल और गुणवत्ता पर निर्भर",
+        statusHintPending: "नज़दीकी कलेक्टर द्वारा स्वीकार किए जाने की प्रतीक्षा है।",
+        statusHintAccepted: "कलेक्टर ने अनुरोध स्वीकार कर लिया है — पिकअप निर्धारित है।",
+        statusHintCompleted: "पिकअप पूरा हो गया है।",
+        statusHintRejected: "कलेक्टर ने अनुरोध अस्वीकार कर दिया। आप नया अनुरोध भेज सकते हैं।",
+        statusHintCancelled: "आपके द्वारा रद्द किया गया।",
+        selectMaterialsLabel: "कबाड़ के प्रकार और अनुमानित वज़न",
+        chooseMaterial: "सामग्री चुनें",
+        addMaterialBtn: "+ एक और सामग्री जोड़ें",
+        totalWeightLabel: "कुल वज़न",
+        mixedScrapLabel: "मिश्रित कबाड़",
+        selectForPool: "ट्रिप के लिए चुनें",
+        acceptPooledBtn: "योजनाबद्ध ट्रिप बनाएँ",
+        clearSelectionBtn: "साफ़ करें",
+        pooledBatchNote: "योजनाबद्ध ट्रिप बनाने से चुने गए अनुरोध स्टॉप क्रम में एक साथ स्वीकार हो जाएँगे (रूट मैपिंग/ETA लंबित)।",
+        plannedTripsTag: "योजनाबद्ध ट्रिप",
+        plannedTripsTitle: "मेरी योजनाबद्ध पिकअप ट्रिप",
+        noPlannedTrips: "अभी कोई योजनाबद्ध ट्रिप नहीं है। ट्रिप बनाने के लिए नीचे लंबित अनुरोध चुनें।",
+        startPickupBtn: "यह पिकअप शुरू करें",
+        releaseBtn: "लंबित में वापस भेजें",
+        etaPendingNote: "ETA: रूट मैपिंग लंबित",
+        pickupStartedLabel: "पिकअप शुरू हो चुका है",
+        cutoffBlockedMsg: "यह पिकअप पहले ही शुरू हो चुका है और अब रद्द नहीं किया जा सकता।",
+        cancelAcceptedHint: "पिकअप शुरू होने तक आप रद्द कर सकते हैं।",
+        moveUpLabel: "ऊपर करें",
+        moveDownLabel: "नीचे करें",
+        pickupCoordsLabel: "पिकअप GPS स्थान (1 किमी दायरे में मिलान के लिए)",
+        useGpsBtn: "📍 वर्तमान स्थान उपयोग करें (GPS)",
+        invalidCoordsError: "कृपया अनुरोध भेजने से पहले 'वर्तमान स्थान उपयोग करें (GPS)' पर टैप करें ताकि 1 किमी के भीतर नज़दीकी कलेक्टर आपका अनुरोध देख सकें।",
+        gpsLocating: "आपका वर्तमान GPS स्थान प्राप्त किया जा रहा है...",
+        gpsSuccess: "वर्तमान GPS स्थान प्राप्त हो गया है।",
+        gpsDenied: "स्थान की अनुमति अस्वीकार कर दी गई। कृपया ब्राउज़र में स्थान की अनुमति दें और 'वर्तमान स्थान उपयोग करें (GPS)' पर टैप करें।",
+        gpsUnavailable: "आपका वर्तमान GPS स्थान प्राप्त नहीं हो सका। कृपया डिवाइस की लोकेशन सेटिंग जांचें और पुनः प्रयास करें।",
+        gpsUnsupported: "इस ब्राउज़र में GPS स्थान समर्थित नहीं है। 1 किमी के भीतर मिलान के लिए ब्राउज़र लोकेशन एक्सेस आवश्यक है।",
+        serviceBaseTitle: "सेवा-आधार स्थान",
+        serviceBaseSubtitle: "1 किमी दायरे में ग्राहकों के अनुरोध देखने के लिए एक निश्चित आधार स्थान सेट करें।",
+        baseLabelInput: "आधार क्षेत्र / स्थान का नाम",
+        saveBaseBtn: "आधार स्थान सहेजें",
+        editBaseBtn: "आधार स्थान बदलें",
+        cancelBaseEditBtn: "रद्द करें",
+        baseNotSetShort: "सेट नहीं है",
+        radiusMatchingNote: "1 किमी हैवरसाइन दायरा मिलान",
+        baseRequiredMessage: "मेरा सेवा-आधार स्थान चुनें",
+        baseSavedMessage: "सेवा-आधार स्थान सहेजा गया। 1 किमी के भीतर नज़दीकी अनुरोध दिखाए जा रहे हैं।",
+        baseInvalidMessage: "कृपया आधार स्थान का नाम दर्ज करें और पहले 'वर्तमान स्थान उपयोग करें (GPS)' पर टैप करें।",
+        kmAwayLabel: "किमी दूर",
+        noNearbyWithinRadius: "आपके सहेजे गए सेवा-आधार स्थान के 1 किमी भीतर कोई पिकअप अनुरोध नहीं मिला।",
+        heroTitleLead: "अपने कबाड़ को दें",
+        heroTitleAccent: "एक नई ज़िंदगी।",
+        tag: "♻ स्मार्ट रीसाइक्लिंग प्लेटफ़ॉर्म",
+        heroNote: "🌱 सरल. स्मार्ट. टिकाऊ.",
+        pageTitle: "ScrapConnect | स्मार्ट कबाड़ संग्रह",
+        footerText: "© 2026 ScrapConnect | रीसाइक्लिंग को आसान बनाते हुए 🌱",
+        heroCardTag: "स्मार्ट पिकअप",
+        heroCardTitle: "पिकअप हुआ आसान",
+        heroCardLive: "● लाइव",
+        heroCardPickupTag: "आपका पिकअप",
+        heroCardScrapDesc: "मिश्रित रीसाइक्लिंग कबाड़",
+        heroCardWeight: "15 किलो",
+        heroCardCollector: "नज़दीकी कबाड़ीवाला",
+        heroCardReady: "पिकअप के लिए तैयार",
+        heroCardFooter: "एक साफ़ मोहल्ले की शुरुआत यहीं से होती है।",
+        ourProcess: "हमारी प्रक्रिया",
+        journeyDescription: "ज़िम्मेदार रीसाइक्लिंग की ओर एक सरल सफ़र।",
+        doorstep: "आपका दरवाज़ा",
+        doorstepText: "अपना कबाड़ पिकअप अनुरोध सबमिट करें।",
+        nearbyCollector: "नज़दीकी कलेक्टर",
+        collectorText: "स्थानीय कलेक्टर से जुड़ें।",
+        recycling: "रीसाइक्लिंग",
+        recyclingText: "रीसायकल होने वाली सामग्री को दूसरा जीवन दें।",
+        whatWeCollect: "हम क्या एकत्र करते हैं",
+        materialsTitle: "हर सामग्री को दूसरा अवसर मिलता है।",
+        materialsDescription: "सामान्य रीसायकल होने वाली सामग्री देखें।",
+        paper: "कागज़",
+        cardboard: "गत्ता",
+        plastic: "प्लास्टिक",
+        metal: "धातु",
+        iron: "लोहा",
+        otherMetal: "अन्य धातु",
+        whyUs: "ScrapConnect क्यों?",
+        whyTitle: "लोगों के लिए बनाया गया। प्रकृति से प्रेरित।",
+        nearbyMatching: "नज़दीकी मिलान",
+        nearbyMatchingText: "उपलब्ध स्थानीय कलेक्टरों से ग्राहकों को जोड़ता है।",
+        flexiblePickups: "लचीले पिकअप",
+        flexiblePickupsText: "व्यक्तिगत पिकअप या उपयुक्त योजनाबद्ध ट्रिप चुनें।",
+        multipleLanguages: "कई भाषाएँ",
+        multipleLanguagesText: "अधिक भारतीय उपयोगकर्ताओं के लिए प्लेटफ़ॉर्म सुलभ बनाता है।",
+        lowData: "कम डेटा उपयोग",
+        lowDataText: "अनावश्यक इंटरनेट खपत कम करने के लिए डिज़ाइन किया गया।",
+        customerPanel: "ग्राहक पैनल",
+        customerWelcome: "अपने रीसायकल होने वाले कचरे को मूल्यवान बनाएँ।",
+        requestDescription: "हमें बताएँ कि आप क्या रीसायकल करना चाहते हैं।",
+        samplePrices: "प्रति किलो उदाहरण डेमो दाम।",
+        priceNote: "ये केवल प्रदर्शन के लिए नमूना दाम हैं। अंतिम दाम सामग्री की गुणवत्ता और वज़न पर निर्भर करते हैं।",
+        requestTrackerTag: "अनुरोध ट्रैकर",
+        collectorPanel: "कलेक्टर पैनल",
+        collectorWelcome: "आस-पास कबाड़ पिकअप के अवसर खोजें।",
+        availabilityDescription: "आस-पास के ग्राहकों को बताएँ कि आप कब उपलब्ध हैं।",
+        vehicleCapacity: "वाहन क्षमता",
+        pickupRequests: "पिकअप अनुरोध",
+        pickupOpportunities: "पिकअप के अवसर",
+        newRequests: "नए नज़दीकी अनुरोध यहाँ दिखाई देंगे।",
+        materialSelectAria: "कबाड़ की सामग्री",
+        weightPlaceholder: "वज़न (किलो)",
+        weightAria: "अनुमानित वज़न (किलो)",
+        removeMaterialTitle: "सामग्री हटाएँ",
+        locationPlaceholder: "अपना क्षेत्र या मोहल्ला दर्ज करें",
+        landmarkPlaceholder: "नज़दीकी पहचान की कोई जगह दर्ज करें",
+        baseLabelPlaceholder: "जैसे: अडाजण डिपो",
+        kgUnit: "किलो",
+        estPrefix: "अनुमानित",
+        statusPending: "लंबित",
+        statusAccepted: "स्वीकृत",
+        statusRejected: "अस्वीकृत",
+        statusCompleted: "पूर्ण",
+        statusCancelled: "रद्द",
+        tripStatusPlanned: "योजनाबद्ध",
+        tripStatusInProgress: "प्रगति पर",
+        tripStatusCompleted: "पूर्ण",
+        acceptBtn: "स्वीकार करें",
+        rejectBtn: "अस्वीकार करें",
+        completeBtn: "पूर्ण चिह्नित करें",
+        cancelBtn: "रद्द करें",
+        nearLabel: "पास",
+        requestedAtLabel: "अनुरोध समय",
+        justNowLabel: "अभी-अभी",
+        tripPrefix: "ट्रिप",
+        stopLabel: "स्टॉप",
+        ofLabel: "में से",
+        stopsUnit: "स्टॉप",
+        activeLoadLabel: "सक्रिय भार",
+        totalLabel: "कुल",
+        availableCountLabel: "उपलब्ध",
+        loadedCountLabel: "लोड है",
+        selectedCountLabel: "चयनित",
+        projectedLoadLabel: "अनुमानित भार",
+        projectedCapacityError: "अनुमानित भार ({projected} {kgUnit}) {max} {kgUnit} वाहन क्षमता से अधिक है।",
+        feedbackOnlineFirstAccept: "पिकअप अनुरोध स्वीकार करने से पहले कृपया ऑनलाइन हों।",
+        feedbackOutsideRadius: "स्वीकार नहीं किया जा सकता: अनुरोध आपके 1 किमी सेवा दायरे से बाहर है।",
+        feedbackCapacityExceededSingle: "स्वीकार नहीं किया जा सकता: {reqWeight} {kgUnit} वज़न {max} {kgUnit} वाहन क्षमता से अधिक है (वर्तमान में {currentLoad} {kgUnit} लोड है)।",
+        feedbackAcceptedSingle: "पिकअप स्वीकार किया गया ({nextLoad} {kgUnit} / {max} {kgUnit} लोड है)।",
+        feedbackOnlineFirstTrip: "योजनाबद्ध ट्रिप बनाने से पहले कृपया ऑनलाइन हों।",
+        feedbackTripCancelledUnavailable: "ट्रिप बनाना रद्द हुआ: चुने गए एक या अधिक अनुरोध अब 1 किमी के भीतर लंबित नहीं हैं। कोई अनुरोध स्वीकार नहीं किया गया।",
+        feedbackTripCancelledCapacity: "ट्रिप बनाना रद्द हुआ: {batchWeight} {kgUnit} वज़न {max} {kgUnit} वाहन क्षमता से अधिक है (वर्तमान में {currentLoad} {kgUnit} लोड है)। कोई अनुरोध स्वीकार नहीं किया गया।",
+        feedbackTripCreated: "{tripLabel} बनाई गई — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} लोड है)।",
+        feedbackPickupStarted: "इस ग्राहक के लिए पिकअप शुरू हो चुका है। इस स्टॉप के लिए रद्दीकरण अब लॉक है।",
+        feedbackReleasedToPending: "अपूर्ण अनुरोध वापस लंबित में भेज दिया गया।",
+        feedbackTripOrderUpdated: "ट्रिप स्टॉप क्रम अपडेट किया गया।",
+        feedbackRequestRejected: "पिकअप अनुरोध अस्वीकार किया गया।",
+        feedbackRequestCompleted: "पिकअप पूर्ण चिह्नित किया गया। वाहन क्षमता अपडेट हो गई।",
+        feedbackCollectorOnline: "आप अब ऑनलाइन हैं और पिकअप स्वीकार करने के लिए तैयार हैं।",
+        feedbackCollectorOffline: "आप अब ऑफ़लाइन हैं।",
+        kmUnit: "किमी",
+        serviceBaseUnavailableError: "स्थान सत्यापन आवश्यक है: अभी तक कलेक्टर का सेवा-आधार GPS स्थान सहेजा नहीं गया है, इसलिए आपकी 1 किमी पात्रता सत्यापित नहीं की जा सकती।",
+        outOfRadiusError: "पिकअप अनुरोध रोका गया: आपका GPS स्थान {distance} {kmUnit} दूर है, जो हमारे {maxRadius} {kmUnit} सेवा दायरे से बाहर है।",
+        feedbackLocationVerificationRequired: "स्थान सत्यापन आवश्यक है: कृपया पहले अपना सेवा-आधार GPS स्थान सहेजें।",
+        feedbackRequestCoordsMissing: "स्वीकार नहीं किया जा सकता: 1 किमी सत्यापन के लिए इस अनुरोध में मान्य ग्राहक GPS निर्देशांक नहीं हैं।"
+    },
+
+    gu: {
+        getStarted: "શરૂ કરો →",
+        heroTitle: "તમારા ભંગારને આપો નવું જીવન.",
+        heroDescription: "નજીકના ભંગાર કલેક્ટર સાથે જોડાઓ અને સરળતાથી પિકઅપ બુક કરો.",
+        journeyTitle: "ભંગારમાંથી વધુ સારા ભવિષ્ય તરફ.",
+        customerRole: "હું ગ્રાહક છું",
+        collectorRole: "હું કલેક્ટર છું",
+        customerTitle: "ScrapConnect માં તમારું સ્વાગત છે!",
+        collectorTitle: "કલેક્ટરનું સ્વાગત છે!",
+        schedulePickup: "ભંગાર પિકઅપ બુક કરો",
+        selectMaterial: "ભંગારનો પ્રકાર પસંદ કરો",
+        weightLabel: "અંદાજિત વજન (કિલો)",
+        locationLabel: "પિકઅપનું સ્થળ",
+        landmarkLabel: "નજીકનું સ્થળ",
+        submitRequest: "પિકઅપ વિનંતી મોકલો →",
+        scrapPrices: "આજના અંદાજિત ભંગારના ભાવ",
+        availability: "મારી ઉપલબ્ધતા",
+        goOnline: "ઓનલાઇન થાઓ",
+        goOffline: "ઓફલાઇન થાઓ",
+        nearbyRequests: "નજીકની વિનંતીઓ",
+        noRequests: "હજુ કોઈ પિકઅપ વિનંતી નથી",
+        backHome: "← હોમ પર પાછા જાઓ",
+        success: "તમારી પિકઅપ વિનંતી સફળતાપૂર્વક મોકલાઈ!",
+        error: "કૃપા કરીને બધી માહિતી યોગ્ય રીતે ભરો.",
+        payoutPreviewLabel: "અંદાજિત રકમ",
+        payoutPrompt: "અંદાજ જોવા માટે પ્રકાર પસંદ કરો અને વજન દાખલ કરો.",
+        payoutDisclaimer: "આ માત્ર અંદાજિત રકમ છે. અંતિમ રકમ વાસ્તવિક વજન અને ગુણવત્તા પર આધાર રાખે છે.",
+        payoutCapacityNote: "નોંધ: આ એક ટ્રિપની 40 કિલો ક્ષમતા કરતા વધુ છે.",
+        duplicateError: "આ પિકઅપ વિનંતી પહેલેથી બાકી છે.",
+        cancelSuccess: "પિકઅપ વિનંતી રદ કરવામાં આવી.",
+        yourRequests: "મારી પિકઅપ વિનંતીઓ",
+        customerNoRequests: "તમારી મોકલેલી પિકઅપ વિનંતીઓ અને સ્થિતિ અહીં દેખાશે.",
+        estimateSubjectNote: "વજન અને ગુણવત્તા પર આધારિત",
+        statusHintPending: "નજીકના કલેક્ટરની મંજૂરીની રાહ જોઈ રહ્યા છીએ.",
+        statusHintAccepted: "કલેક્ટરે સ્વીકાર્યું — પિકઅપ નિર્ધારિત છે.",
+        statusHintCompleted: "પિકઅપ પૂર્ણ થયું.",
+        statusHintRejected: "કલેક્ટરે અસ્વીકાર્યું. તમે નવી વિનંતી મોકલી શકો છો.",
+        statusHintCancelled: "તમારા દ્વારા રદ કરાયેલ.",
+        selectMaterialsLabel: "ભંગારના પ્રકાર અને અંદાજિત વજન",
+        chooseMaterial: "સામગ્રી પસંદ કરો",
+        addMaterialBtn: "+ બીજી સામગ્રી ઉમેરો",
+        totalWeightLabel: "કુલ વજન",
+        mixedScrapLabel: "મિશ્ર ભંગાર",
+        selectForPool: "ટ્રિપ માટે પસંદ કરો",
+        acceptPooledBtn: "પ્લાન્ડ ટ્રિપ બનાવો",
+        clearSelectionBtn: "સાફ કરો",
+        pooledBatchNote: "પ્લાન્ડ ટ્રિપ બનાવવાથી પસંદ કરેલી વિનંતીઓ સ્ટોપ ક્રમમાં એકસાથે સ્વીકૃત થશે (રૂટ મેપિંગ/ETA બાકી).",
+        plannedTripsTag: "પ્લાન્ડ ટ્રિપ્સ",
+        plannedTripsTitle: "મારી પ્લાન્ડ પિકઅપ ટ્રિપ્સ",
+        noPlannedTrips: "હજુ કોઈ પ્લાન્ડ ટ્રિપ નથી. ટ્રિપ બનાવવા નીચેની બાકી વિનંતીઓ પસંદ કરો.",
+        startPickupBtn: "આ પિકઅપ શરૂ કરો",
+        releaseBtn: "બાકીમાં પાછું મોકલો",
+        etaPendingNote: "ETA: રૂટ મેપિંગ બાકી",
+        pickupStartedLabel: "પિકઅપ શરૂ થઈ ગયું છે",
+        cutoffBlockedMsg: "આ પિકઅપ પહેલેથી શરૂ થઈ ગયું છે અને હવે રદ કરી શકાતું નથી.",
+        cancelAcceptedHint: "પિકઅપ શરૂ થાય ત્યાં સુધી તમે રદ કરી શકો છો.",
+        moveUpLabel: "ઉપર ખસેડો",
+        moveDownLabel: "નીચે ખસેડો",
+        pickupCoordsLabel: "પિકઅપ GPS સ્થાન (1 કિમી ત્રિજ્યા મેચિંગ માટે)",
+        useGpsBtn: "📍 વર્તમાન સ્થાન વાપરો (GPS)",
+        invalidCoordsError: "કૃપા કરીને મોકલતા પહેલા 'વર્તમાન સ્થાન વાપરો (GPS)' પર ટેપ કરો જેથી 1 કિમીની અંદર નજીકના કલેક્ટર તમારી વિનંતી જોઈ શકે.",
+        gpsLocating: "તમારું વર્તમાન GPS સ્થાન મેળવી રહ્યું છે...",
+        gpsSuccess: "વર્તમાન GPS સ્થાન મેળવાયું.",
+        gpsDenied: "સ્થાન પરવાનગી નકારાઈ છે. કૃપા કરીને બ્રાઉઝરમાં સ્થાન પરવાનગી ચાલુ કરો અને 'વર્તમાન સ્થાન વાપરો (GPS)' પર ટેપ કરો.",
+        gpsUnavailable: "તમારું વર્તમાન GPS સ્થાન મેળવી શકાયું નહીં. કૃપા કરીને ઉપકરણની સ્થાન સેટિંગ્સ તપાસી ફરી પ્રયાસ કરો.",
+        gpsUnsupported: "આ બ્રાઉઝરમાં GPS સ્થાન સપોર્ટેડ નથી. 1 કિમી મેચિંગ માટે બ્રાઉઝર સ્થાન ઍક્સેસ જરૂરી છે.",
+        serviceBaseTitle: "સર્વિસ-બેઝ સ્થાન",
+        serviceBaseSubtitle: "1 કિમી ત્રિજ્યામાં ગ્રાહક વિનંતીઓ જોવા માટે નિશ્ચિત બેઝ સ્થાન સેટ કરો.",
+        baseLabelInput: "બેઝ વિસ્તાર / સ્થાનનું નામ",
+        saveBaseBtn: "બેઝ સ્થાન સાચવો",
+        editBaseBtn: "બેઝ સ્થાન બદલો",
+        cancelBaseEditBtn: "રદ કરો",
+        baseNotSetShort: "સેટ નથી",
+        radiusMatchingNote: "1 કિમી હેવરસાઇન ત્રિજ્યા મેચિંગ",
+        baseRequiredMessage: "મારું સર્વિસ-બેઝ સ્થાન પસંદ કરો",
+        baseSavedMessage: "સર્વિસ-બેઝ સ્થાન સાચવાયું. 1 કિમીની અંદર નજીકની વિનંતીઓ દેખાડે છે.",
+        baseInvalidMessage: "કૃપા કરીને બેઝ સ્થાનનું નામ દાખલ કરો અને પહેલા 'વર્તમાન સ્થાન વાપરો (GPS)' પર ટેપ કરો.",
+        kmAwayLabel: "કિમી દૂર",
+        noNearbyWithinRadius: "તમારા સાચવેલા સર્વિસ-બેઝ સ્થાનના 1 કિમીમાં કોઈ પિકઅપ વિનંતી નથી.",
+        heroTitleLead: "તમારા ભંગારને આપો",
+        heroTitleAccent: "નવું જીવન.",
+        tag: "♻ સ્માર્ટ રિસાયક્લિંગ પ્લેટફોર્મ",
+        heroNote: "🌱 સરળ. સ્માર્ટ. ટકાઉ.",
+        pageTitle: "ScrapConnect | સ્માર્ટ ભંગાર સંગ્રહ",
+        footerText: "© 2026 ScrapConnect | રિસાયક્લિંગને સરળ બનાવતા 🌱",
+        heroCardTag: "સ્માર્ટ પિકઅપ",
+        heroCardTitle: "પિકઅપ થયું સરળ",
+        heroCardLive: "● લાઇવ",
+        heroCardPickupTag: "તમારું પિકઅપ",
+        heroCardScrapDesc: "મિશ્ર રિસાયકલ ભંગાર",
+        heroCardWeight: "15 કિલો",
+        heroCardCollector: "નજીકનો કલેક્ટર",
+        heroCardReady: "પિકઅપ માટે તૈયાર",
+        heroCardFooter: "સ્વચ્છ વિસ્તારની શરૂઆત અહીંથી થાય છે.",
+        ourProcess: "અમારી પ્રક્રિયા",
+        journeyDescription: "જવાબદાર રિસાયક્લિંગ તરફની એક સરળ યાત્રા.",
+        doorstep: "તમારા ઘરઆંગણે",
+        doorstepText: "તમારી ભંગાર પિકઅપ વિનંતી સબમિટ કરો.",
+        nearbyCollector: "નજીકનો કલેક્ટર",
+        collectorText: "સ્થાનિક કલેક્ટર સાથે જોડાઓ.",
+        recycling: "રિસાયક્લિંગ",
+        recyclingText: "રિસાયકલ થઈ શકે તેવી સામગ્રીને નવું જીવન આપો.",
+        whatWeCollect: "અમે શું એકત્રિત કરીએ છીએ",
+        materialsTitle: "દરેક સામગ્રીને બીજી તક મળે છે.",
+        materialsDescription: "સામાન્ય રિસાયકલ થઈ શકે તેવી સામગ્રી જુઓ.",
+        paper: "કાગળ",
+        cardboard: "પૂંઠું",
+        plastic: "પ્લાસ્ટિક",
+        metal: "ધાતુ",
+        iron: "લોખંડ",
+        otherMetal: "અન્ય ધાતુ",
+        whyUs: "ScrapConnect શા માટે?",
+        whyTitle: "લોકો માટે બનાવેલ. પ્રકૃતિથી પ્રેરિત.",
+        nearbyMatching: "નજીકની મેચિંગ",
+        nearbyMatchingText: "ઉપલબ્ધ સ્થાનિક કલેક્ટર્સ સાથે ગ્રાહકોને જોડે છે.",
+        flexiblePickups: "લવચીક પિકઅપ",
+        flexiblePickupsText: "વ્યક્તિગત પિકઅપ અથવા યોગ્ય પ્લાન્ડ ટ્રિપ્સ પસંદ કરો.",
+        multipleLanguages: "અનેક ભાષાઓ",
+        multipleLanguagesText: "વધુ ભારતીય વપરાશકર્તાઓ માટે પ્લેટફોર્મ સુલભ બનાવે છે.",
+        lowData: "ઓછો ડેટા વપરાશ",
+        lowDataText: "બિનજરૂરી ઇન્ટરનેટ વપરાશ ઘટાડવા માટે રચાયેલ.",
+        customerPanel: "ગ્રાહક પેનલ",
+        customerWelcome: "તમારા રિસાયકલ થઈ શકે તેવા કચરાને મૂલ્યવાન બનાવો.",
+        requestDescription: "તમે શું રિસાયકલ કરવા માંગો છો તે અમને જણાવો.",
+        samplePrices: "પ્રતિ કિલો ઉદાહરણરૂપ ડેમો ભાવ.",
+        priceNote: "આ માત્ર દર્શાવવા માટેના નમૂના ભાવ છે. અંતિમ ભાવ સામગ્રીની ગુણવત્તા અને વજન પર આધાર રાખે છે.",
+        requestTrackerTag: "વિનંતી ટ્રેકર",
+        collectorPanel: "કલેક્ટર પેનલ",
+        collectorWelcome: "નજીકની ભંગાર પિકઅપ તકો શોધો.",
+        availabilityDescription: "તમે ક્યારે ઉપલબ્ધ છો તે નજીકના ગ્રાહકોને જણાવો.",
+        vehicleCapacity: "વાહન ક્ષમતા",
+        pickupRequests: "પિકઅપ વિનંતીઓ",
+        pickupOpportunities: "પિકઅપ તકો",
+        newRequests: "નવી નજીકની વિનંતીઓ અહીં દેખાશે.",
+        materialSelectAria: "ભંગારની સામગ્રી",
+        weightPlaceholder: "વજન (કિલો)",
+        weightAria: "અંદાજિત વજન (કિલો)",
+        removeMaterialTitle: "સામગ્રી દૂર કરો",
+        locationPlaceholder: "તમારો વિસ્તાર અથવા મોહલ્લો દાખલ કરો",
+        landmarkPlaceholder: "નજીકનું કોઈ જાણીતું સ્થળ દાખલ કરો",
+        baseLabelPlaceholder: "દા.ત. અડાજણ ડેપો",
+        kgUnit: "કિલો",
+        estPrefix: "અંદાજ",
+        statusPending: "બાકી",
+        statusAccepted: "સ્વીકૃત",
+        statusRejected: "નામંજૂર",
+        statusCompleted: "પૂર્ણ",
+        statusCancelled: "રદ",
+        tripStatusPlanned: "પ્લાન્ડ",
+        tripStatusInProgress: "ચાલુ છે",
+        tripStatusCompleted: "પૂર્ણ",
+        acceptBtn: "સ્વીકારો",
+        rejectBtn: "નામંજૂર કરો",
+        completeBtn: "પૂર્ણ થયું માર્ક કરો",
+        cancelBtn: "રદ કરો",
+        nearLabel: "નજીક",
+        requestedAtLabel: "વિનંતી સમય",
+        justNowLabel: "હમણાં જ",
+        tripPrefix: "ટ્રિપ",
+        stopLabel: "સ્ટોપ",
+        ofLabel: "માંથી",
+        stopsUnit: "સ્ટોપ",
+        activeLoadLabel: "સક્રિય ભાર",
+        totalLabel: "કુલ",
+        availableCountLabel: "ઉપલબ્ધ",
+        loadedCountLabel: "લોડ થયેલ",
+        selectedCountLabel: "પસંદ કરેલ",
+        projectedLoadLabel: "અંદાજિત ભાર",
+        projectedCapacityError: "અંદાજિત ભાર ({projected} {kgUnit}) {max} {kgUnit} વાહન ક્ષમતા કરતાં વધુ છે.",
+        feedbackOnlineFirstAccept: "પિકઅપ વિનંતીઓ સ્વીકારતા પહેલા કૃપા કરીને ઓનલાઇન થાઓ.",
+        feedbackOutsideRadius: "સ્વીકારી શકાતું નથી: વિનંતી તમારા 1 કિમી સેવા વિસ્તારની બહાર છે.",
+        feedbackCapacityExceededSingle: "સ્વીકારી શકાતું નથી: {reqWeight} {kgUnit} વજન {max} {kgUnit} વાહન ક્ષમતા કરતાં વધુ છે (હાલમાં {currentLoad} {kgUnit} લોડ છે).",
+        feedbackAcceptedSingle: "પિકઅપ સ્વીકારાયું ({nextLoad} {kgUnit} / {max} {kgUnit} લોડ થયેલ).",
+        feedbackOnlineFirstTrip: "પ્લાન્ડ ટ્રિપ બનાવતા પહેલા કૃપા કરીને ઓનલાઇન થાઓ.",
+        feedbackTripCancelledUnavailable: "ટ્રિપ બનાવવી રદ થઈ: પસંદ કરેલી એક કે વધુ વિનંતીઓ હવે 1 કિમીની અંદર બાકી નથી. કોઈ વિનંતી સ્વીકારાઈ નથી.",
+        feedbackTripCancelledCapacity: "ટ્રિપ બનાવવી રદ થઈ: {batchWeight} {kgUnit} વજન {max} {kgUnit} વાહન ક્ષમતા કરતાં વધુ છે (હાલમાં {currentLoad} {kgUnit} લોડ છે). કોઈ વિનંતી સ્વીકારાઈ નથી.",
+        feedbackTripCreated: "{tripLabel} બનાવાઈ — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} લોડ થયેલ).",
+        feedbackPickupStarted: "આ ગ્રાહક માટે પિકઅપ શરૂ થઈ ગયું છે. આ સ્ટોપ માટે રદ કરવાની સુવિધા હવે બંધ છે.",
+        feedbackReleasedToPending: "અપૂર્ણ વિનંતી ફરીથી બાકીમાં મોકલવામાં આવી.",
+        feedbackTripOrderUpdated: "ટ્રિપ સ્ટોપ ક્રમ અપડેટ કરાયો.",
+        feedbackRequestRejected: "પિકઅપ વિનંતી નામંજૂર કરાઈ.",
+        feedbackRequestCompleted: "પિકઅપ પૂર્ણ માર્ક થયું. વાહન ક્ષમતા અપડેટ કરાઈ.",
+        feedbackCollectorOnline: "તમે હવે ઓનલાઇન છો અને પિકઅપ સ્વીકારવા માટે તૈયાર છો.",
+        feedbackCollectorOffline: "તમે હવે ઓફલાઇન છો.",
+        kmUnit: "કિમી",
+        serviceBaseUnavailableError: "સ્થાન ચકાસણી જરૂરી છે: કલેક્ટરનું સર્વિસ-બેઝ GPS સ્થાન હજુ સુધી સાચવેલું ન હોવાથી તમારી 1 કિમી પાત્રતા ચકાસી શકાઈ નથી.",
+        outOfRadiusError: "પિકઅપ વિનંતી રોકી દેવાઈ: તમારું GPS સ્થાન {distance} {kmUnit} દૂર છે, જે અમારા {maxRadius} {kmUnit} સેવા વિસ્તારની બહાર છે.",
+        feedbackLocationVerificationRequired: "સ્થાન ચકાસણી જરૂરી છે: કૃપા કરીને પહેલા તમારું સર્વિસ-બેઝ GPS સ્થાન સાચવો.",
+        feedbackRequestCoordsMissing: "સ્વીકારી શકાતું નથી: 1 કિમી ચકાસણી માટે આ વિનંતીમાં માન્ય ગ્રાહક GPS કોઓર્ડિનેટ્સ નથી."
+    },
+
+    mr: {
+        getStarted: "सुरू करा →",
+        heroTitle: "तुमच्या भंगाराला द्या नवे जीवन.",
+        heroDescription: "जवळच्या भंगार गोळा करणाऱ्यांशी जोडा आणि पिकअप बुक करा.",
+        journeyTitle: "भंगारातून चांगल्या उद्याच्या दिशेने.",
+        customerRole: "मी ग्राहक आहे",
+        collectorRole: "मी कलेक्टर आहे",
+        customerTitle: "ScrapConnect मध्ये तुमचे स्वागत आहे!",
+        collectorTitle: "कलेक्टरचे स्वागत आहे!",
+        schedulePickup: "भंगार पिकअप बुक करा",
+        selectMaterial: "भंगाराचा प्रकार निवडा",
+        weightLabel: "अंदाजे वजन (किलो)",
+        locationLabel: "पिकअपचे ठिकाण",
+        landmarkLabel: "जवळची खूण",
+        submitRequest: "पिकअप विनंती पाठवा →",
+        scrapPrices: "आजचे अंदाजित भंगाराचे दर",
+        availability: "माझी उपलब्धता",
+        goOnline: "ऑनलाइन व्हा",
+        goOffline: "ऑफलाइन व्हा",
+        nearbyRequests: "जवळच्या विनंत्या",
+        noRequests: "अद्याप कोणतीही पिकअप विनंती नाही",
+        backHome: "← मुख्यपृष्ठावर परत जा",
+        success: "तुमची पिकअप विनंती यशस्वीरित्या पाठवली!",
+        error: "कृपया सर्व माहिती योग्य प्रकारे भरा.",
+        payoutPreviewLabel: "अंदाजे रक्कम",
+        payoutPrompt: "अंदाज पाहण्यासाठी साहित्य निवडा आणि वजन भरा.",
+        payoutDisclaimer: "हा फक्त अंदाजे दर आहे. अंतिम रक्कम प्रत्यक्ष वजन आणि गुणवत्तेवर अवलंबून असेल.",
+        payoutCapacityNote: "टीप: हे एका ट्रिपच्या 40 किलो क्षमतेपेक्षा जास्त आहे.",
+        duplicateError: "ही पिकअप विनंती आधीपासून प्रलंबित आहे.",
+        cancelSuccess: "पिकअप विनंती रद्द केली.",
+        yourRequests: "माझ्या पिकअप विनंत्या",
+        customerNoRequests: "तुमच्या पाठवलेल्या पिकअप विनंत्या आणि स्थिती येथे दिसेल.",
+        estimateSubjectNote: "वजन व गुणवत्तेनुसार",
+        statusHintPending: "जवळच्या कलेक्टरच्या स्वीकृतीची प्रतीक्षा आहे.",
+        statusHintAccepted: "कलेक्टरने स्वीकारले — पिकअप निश्चित झाले आहे.",
+        statusHintCompleted: "पिकअप पूर्ण झाले.",
+        statusHintRejected: "कलेक्टरने नाकारले. तुम्ही नवीन विनंती पाठवू शकता.",
+        statusHintCancelled: "तुम्ही रद्द केले.",
+        selectMaterialsLabel: "भंगाराचे प्रकार आणि अंदाजे वजन",
+        chooseMaterial: "साहित्य निवडा",
+        addMaterialBtn: "+ आणखी साहित्य जोडा",
+        totalWeightLabel: "एकूण वजन",
+        mixedScrapLabel: "मिश्र भंगार",
+        selectForPool: "ट्रिपसाठी निवडा",
+        acceptPooledBtn: "नियोजित ट्रिप तयार करा",
+        clearSelectionBtn: "साफ करा",
+        pooledBatchNote: "नियोजित ट्रिप तयार केल्याने निवडलेल्या विनंत्या स्टॉप क्रमानुसार एकत्र स्वीकारल्या जातील (रूट मॅपिंग/ETA प्रलंबित).",
+        plannedTripsTag: "नियोजित ट्रिप",
+        plannedTripsTitle: "माझ्या नियोजित पिकअप ट्रिप",
+        noPlannedTrips: "अद्याप कोणतीही नियोजित ट्रिप नाही. ट्रिप तयार करण्यासाठी खाली प्रलंबित विनंत्या निवडा.",
+        startPickupBtn: "हा पिकअप सुरू करा",
+        releaseBtn: "प्रलंबितमध्ये परत पाठवा",
+        etaPendingNote: "ETA: रूट मॅपिंग प्रलंबित",
+        pickupStartedLabel: "पिकअप सुरू झाले आहे",
+        cutoffBlockedMsg: "हा पिकअप आधीच सुरू झाला आहे आणि आता रद्द करता येणार नाही.",
+        cancelAcceptedHint: "पिकअप सुरू होईपर्यंत तुम्ही रद्द करू शकता.",
+        moveUpLabel: "वर हलवा",
+        moveDownLabel: "खाली हलवा",
+        pickupCoordsLabel: "पिकअप GPS स्थान (1 किमी त्रिज्येत जुळणीसाठी)",
+        useGpsBtn: "📍 सध्याचे स्थान वापरा (GPS)",
+        invalidCoordsError: "कृपया पाठवण्यापूर्वी 'सध्याचे स्थान वापरा (GPS)' वर टॅप करा जेणेकरून 1 किमीच्या आतील जवळचे कलेक्टर तुमची विनंती पाहू शकतील.",
+        gpsLocating: "तुमचे सध्याचे GPS स्थान मिळवत आहे...",
+        gpsSuccess: "सध्याचे GPS स्थान मिळाले आहे.",
+        gpsDenied: "स्थानाची परवानगी नाकारली आहे. कृपया ब्राउझरमध्ये स्थान परवानगी द्या आणि 'सध्याचे स्थान वापरा (GPS)' वर टॅप करा.",
+        gpsUnavailable: "सध्याचे GPS स्थान मिळू शकले नाही. कृपया डिव्हाइसच्या लोकेशन सेटिंग्ज तपासा आणि पुन्हा प्रयत्न करा.",
+        gpsUnsupported: "या ब्राउझरमध्ये GPS स्थान समर्थित नाही. 1 किमी जुळणीसाठी ब्राउझर लोकेशन प्रवेश आवश्यक आहे.",
+        serviceBaseTitle: "सेवा-आधार ठिकाण",
+        serviceBaseSubtitle: "1 किमी त्रिज्येतील ग्राहक विनंत्या पाहण्यासाठी स्थिर आधार ठिकाण सेट करा.",
+        baseLabelInput: "आधार क्षेत्र / ठिकाणाचे नाव",
+        saveBaseBtn: "आधार ठिकाण जतन करा",
+        editBaseBtn: "आधार ठिकाण बदला",
+        cancelBaseEditBtn: "रद्द करा",
+        baseNotSetShort: "सेट नाही",
+        radiusMatchingNote: "1 किमी हॅव्हरसाइन त्रिज्या जुळणी",
+        baseRequiredMessage: "माझे सेवा-आधार ठिकाण निवडा",
+        baseSavedMessage: "सेवा-आधार ठिकाण जतन झाले. 1 किमीच्या आतील जवळच्या विनंत्या दाखवत आहे.",
+        baseInvalidMessage: "कृपया आधार ठिकाणाचे नाव प्रविष्ट करा आणि आधी 'सध्याचे स्थान वापरा (GPS)' वर टॅप करा.",
+        kmAwayLabel: "किमी दूर",
+        noNearbyWithinRadius: "तुमच्या जतन केलेल्या सेवा-आधार ठिकाणापासून 1 किमीच्या आत कोणतीही पिकअप विनंती नाही.",
+        heroTitleLead: "तुमच्या भंगाराला द्या",
+        heroTitleAccent: "नवे जीवन.",
+        tag: "♻ स्मार्ट रिसायक्लिंग प्लॅटफॉर्म",
+        heroNote: "🌱 सोपे. स्मार्ट. शाश्वत.",
+        pageTitle: "ScrapConnect | स्मार्ट भंगार संकलन",
+        footerText: "© 2026 ScrapConnect | रिसायक्लिंग सोपे करत आहोत 🌱",
+        heroCardTag: "स्मार्ट पिकअप",
+        heroCardTitle: "पिकअप झाले सोपे",
+        heroCardLive: "● लाइव्ह",
+        heroCardPickupTag: "तुमचे पिकअप",
+        heroCardScrapDesc: "मिश्र पुनर्वापरयोग्य भंगार",
+        heroCardWeight: "15 किलो",
+        heroCardCollector: "जवळचे कलेक्टर",
+        heroCardReady: "पिकअपसाठी तयार",
+        heroCardFooter: "स्वच्छ परिसर इथूनच सुरू होतो.",
+        ourProcess: "आमची प्रक्रिया",
+        journeyDescription: "जबाबदार रिसायक्लिंगच्या दिशेने एक सोपा प्रवास.",
+        doorstep: "तुमचे दार",
+        doorstepText: "तुमची भंगार पिकअप विनंती सबमिट करा.",
+        nearbyCollector: "जवळचे कलेक्टर",
+        collectorText: "स्थानिक कलेक्टरशी संपर्क साधा.",
+        recycling: "रिसायक्लिंग",
+        recyclingText: "पुनर्वापरयोग्य साहित्याला नवे जीवन द्या.",
+        whatWeCollect: "आम्ही काय गोळा करतो",
+        materialsTitle: "प्रत्येक वस्तूला दुसरी संधी मिळते.",
+        materialsDescription: "सामान्य पुनर्वापरयोग्य साहित्य पहा.",
+        paper: "कागद",
+        cardboard: "पुठ्ठा",
+        plastic: "प्लास्टिक",
+        metal: "धातू",
+        iron: "लोखंड",
+        otherMetal: "इतर धातू",
+        whyUs: "ScrapConnect का?",
+        whyTitle: "लोकांसाठी तयार. निसर्गापासून प्रेरित.",
+        nearbyMatching: "जवळची जुळणी",
+        nearbyMatchingText: "उपलब्ध स्थानिक कलेक्टरशी ग्राहकांना जोडते.",
+        flexiblePickups: "लवचिक पिकअप",
+        flexiblePickupsText: "वैयक्तिक पिकअप किंवा योग्य नियोजित ट्रिप निवडा.",
+        multipleLanguages: "अनेक भाषा",
+        multipleLanguagesText: "अधिक भारतीय वापरकर्त्यांसाठी प्लॅटफॉर्म सुलभ करते.",
+        lowData: "कमी डेटा वापर",
+        lowDataText: "अनावश्यक इंटरनेट वापर कमी करण्यासाठी तयार केलेले.",
+        customerPanel: "ग्राहक पॅनेल",
+        customerWelcome: "तुमच्या पुनर्वापरयोग्य कचऱ्याचे मौल्यवान गोष्टीमध्ये रूपांतर करा.",
+        requestDescription: "तुम्हाला काय रिसायकल करायचे आहे ते आम्हाला सांगा.",
+        samplePrices: "प्रति किलो अंदाजे नमुना दर.",
+        priceNote: "हे प्रदर्शनासाठी नमुना दर आहेत. अंतिम दर साहित्याच्या गुणवत्तेवर आणि वजनावर अवलंबून असतील.",
+        requestTrackerTag: "विनंती ट्रॅकर",
+        collectorPanel: "कलेक्टर पॅनेल",
+        collectorWelcome: "जवळच्या भंगार पिकअप संधी शोधा.",
+        availabilityDescription: "तुम्ही कधी उपलब्ध आहात हे जवळच्या ग्राहकांना कळवा.",
+        vehicleCapacity: "वाहन क्षमता",
+        pickupRequests: "पिकअप विनंत्या",
+        pickupOpportunities: "पिकअप संधी",
+        newRequests: "जवळच्या नवीन विनंत्या येथे दिसतील.",
+        materialSelectAria: "भंगाराचा प्रकार",
+        weightPlaceholder: "वजन (किलो)",
+        weightAria: "अंदाजे वजन (किलो)",
+        removeMaterialTitle: "साहित्य काढून टाका",
+        locationPlaceholder: "तुमचा परिसर किंवा विभाग प्रविष्ट करा",
+        landmarkPlaceholder: "जवळची खूण प्रविष्ट करा",
+        baseLabelPlaceholder: "उदा. अडाजन डेपो",
+        kgUnit: "किलो",
+        estPrefix: "अंदाजे",
+        statusPending: "प्रलंबित",
+        statusAccepted: "स्वीकारले",
+        statusRejected: "नाकारले",
+        statusCompleted: "पूर्ण",
+        statusCancelled: "रद्द",
+        tripStatusPlanned: "नियोजित",
+        tripStatusInProgress: "सुरू आहे",
+        tripStatusCompleted: "पूर्ण",
+        acceptBtn: "स्वीकारा",
+        rejectBtn: "नाकारा",
+        completeBtn: "पूर्ण झाले म्हणून चिन्हांकित करा",
+        cancelBtn: "रद्द करा",
+        nearLabel: "जवळ",
+        requestedAtLabel: "विनंतीची वेळ",
+        justNowLabel: "आत्ताच",
+        tripPrefix: "ट्रिप",
+        stopLabel: "स्टॉप",
+        ofLabel: "पैकी",
+        stopsUnit: "स्टॉप",
+        activeLoadLabel: "सक्रिय वजन",
+        totalLabel: "एकूण",
+        availableCountLabel: "उपलब्ध",
+        loadedCountLabel: "लोड आहे",
+        selectedCountLabel: "निवडले",
+        projectedLoadLabel: "अंदाजित वजन",
+        projectedCapacityError: "अंदाजित वजन ({projected} {kgUnit}) {max} {kgUnit} वाहन क्षमतेपेक्षा जास्त आहे.",
+        feedbackOnlineFirstAccept: "पिकअप विनंत्या स्वीकारण्यापूर्वी कृपया ऑनलाइन व्हा.",
+        feedbackOutsideRadius: "स्वीकारता येत नाही: विनंती तुमच्या 1 किमी सेवा क्षेत्राबाहेर आहे.",
+        feedbackCapacityExceededSingle: "स्वीकारता येत नाही: {reqWeight} {kgUnit} वजन {max} {kgUnit} वाहन क्षमतेपेक्षा जास्त आहे (सध्या {currentLoad} {kgUnit} लोड आहे).",
+        feedbackAcceptedSingle: "पिकअप स्वीकारले ({nextLoad} {kgUnit} / {max} {kgUnit} लोड आहे).",
+        feedbackOnlineFirstTrip: "नियोजित ट्रिप तयार करण्यापूर्वी कृपया ऑनलाइन व्हा.",
+        feedbackTripCancelledUnavailable: "ट्रिप तयार करणे रद्द झाले: निवडलेल्या एक किंवा अधिक विनंत्या आता 1 किमीच्या आत प्रलंबित नाहीत. कोणतीही विनंती स्वीकारली नाही.",
+        feedbackTripCancelledCapacity: "ट्रिप तयार करणे रद्द झाले: {batchWeight} {kgUnit} वजन {max} {kgUnit} वाहन क्षमतेपेक्षा जास्त आहे (सध्या {currentLoad} {kgUnit} लोड आहे). कोणतीही विनंती स्वीकारली नाही.",
+        feedbackTripCreated: "{tripLabel} तयार झाली — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} लोड आहे).",
+        feedbackPickupStarted: "या ग्राहकासाठी पिकअप सुरू झाले आहे. या स्टॉपसाठी रद्द करणे आता लॉक केले आहे.",
+        feedbackReleasedToPending: "अपूर्ण विनंती पुन्हा प्रलंबित स्थितीत पाठवली आहे.",
+        feedbackTripOrderUpdated: "ट्रिप स्टॉप क्रम अद्यतनित केला आहे.",
+        feedbackRequestRejected: "पिकअप विनंती नाकारली.",
+        feedbackRequestCompleted: "पिकअप पूर्ण झाले म्हणून चिन्हांकित केले. वाहन क्षमता अद्यतनित केली.",
+        feedbackCollectorOnline: "तुम्ही आता ऑनलाइन आहात आणि पिकअप स्वीकारण्यास तयार आहात.",
+        feedbackCollectorOffline: "तुम्ही आता ऑफलाइन आहात.",
+        kmUnit: "किमी",
+        serviceBaseUnavailableError: "ठिकाणाची पडताळणी आवश्यक आहे: कलेक्टरचे सेवा-आधार GPS ठिकाण अद्याप जतन केलेले नसल्याने तुमची 1 किमी पात्रता तपासता आली नाही.",
+        outOfRadiusError: "पिकअप विनंती थांबवली आहे: तुमचे GPS ठिकाण {distance} {kmUnit} दूर आहे, जे आमच्या {maxRadius} {kmUnit} सेवा क्षेत्राबाहेर आहे.",
+        feedbackLocationVerificationRequired: "ठिकाणाची पडताळणी आवश्यक आहे: कृपया प्रथम तुमचे सेवा-आधार GPS ठिकाण जतन करा.",
+        feedbackRequestCoordsMissing: "स्वीकारता येत नाही: 1 किमी पडताळणीसाठी या विनंतीकडे वैध ग्राहक GPS निर्देशांक नाहीत."
+    },
+
+    pa: {
+        getStarted: "ਸ਼ੁਰੂ ਕਰੋ →",
+        heroTitle: "ਆਪਣੇ ਕਬਾੜ ਨੂੰ ਨਵੀਂ ਜ਼ਿੰਦਗੀ ਦਿਓ।",
+        heroDescription: "ਨੇੜਲੇ ਕਬਾੜ ਇਕੱਠਾ ਕਰਨ ਵਾਲਿਆਂ ਨਾਲ ਜੁੜੋ ਅਤੇ ਪਿਕਅੱਪ ਬੁੱਕ ਕਰੋ।",
+        journeyTitle: "ਕਬਾੜ ਤੋਂ ਬਿਹਤਰ ਕੱਲ੍ਹ ਵੱਲ।",
+        customerRole: "ਮੈਂ ਗਾਹਕ ਹਾਂ",
+        collectorRole: "ਮੈਂ ਕਲੈਕਟਰ ਹਾਂ",
+        customerTitle: "ScrapConnect ਵਿੱਚ ਤੁਹਾਡਾ ਸੁਆਗਤ ਹੈ!",
+        collectorTitle: "ਕਲੈਕਟਰ ਦਾ ਸੁਆਗਤ ਹੈ!",
+        schedulePickup: "ਕਬਾੜ ਪਿਕਅੱਪ ਬੁੱਕ ਕਰੋ",
+        selectMaterial: "ਕਬਾੜ ਦੀ ਕਿਸਮ ਚੁਣੋ",
+        weightLabel: "ਅੰਦਾਜ਼ਨ ਭਾਰ (ਕਿਲੋ)",
+        locationLabel: "ਪਿਕਅੱਪ ਦੀ ਜਗ੍ਹਾ",
+        landmarkLabel: "ਨੇੜਲੀ ਨਿਸ਼ਾਨੀ",
+        submitRequest: "ਪਿਕਅੱਪ ਬੇਨਤੀ ਭੇਜੋ →",
+        scrapPrices: "ਅੱਜ ਦੇ ਅੰਦਾਜ਼ਨ ਕਬਾੜ ਦੇ ਭਾਅ",
+        availability: "ਮੇਰੀ ਉਪਲਬਧਤਾ",
+        goOnline: "ਔਨਲਾਈਨ ਹੋਵੋ",
+        goOffline: "ਔਫਲਾਈਨ ਹੋਵੋ",
+        nearbyRequests: "ਨੇੜਲੀਆਂ ਬੇਨਤੀਆਂ",
+        noRequests: "ਹਾਲੇ ਕੋਈ ਪਿਕਅੱਪ ਬੇਨਤੀ ਨਹੀਂ",
+        backHome: "← ਘਰ ਵਾਪਸ ਜਾਓ",
+        success: "ਤੁਹਾਡੀ ਪਿਕਅੱਪ ਬੇਨਤੀ ਸਫਲਤਾਪੂਰਵਕ ਭੇਜੀ ਗਈ!",
+        error: "ਕਿਰਪਾ ਕਰਕੇ ਸਾਰੀ ਜਾਣਕਾਰੀ ਸਹੀ ਭਰੋ।",
+        payoutPreviewLabel: "ਅੰਦਾਜ਼ਨ ਰਕਮ",
+        payoutPrompt: "ਅੰਦਾਜ਼ਾ ਦੇਖਣ ਲਈ ਕਿਸਮ ਚੁਣੋ ਅਤੇ ਭਾਰ ਦਰਜ ਕਰੋ।",
+        payoutDisclaimer: "ਇਹ ਸਿਰਫ਼ ਅੰਦਾਜ਼ਾ ਹੈ। ਅੰਤਿਮ ਰਕਮ ਅਸਲ ਤੋਲ ਅਤੇ ਗੁਣਵੱਤਾ ਉੱਤੇ ਨਿਰਭਰ ਕਰੇਗੀ।",
+        payoutCapacityNote: "ਨੋਟ: ਇਹ ਇੱਕ ਟਰਿੱਪ ਦੀ 40 ਕਿਲੋ ਸਮਰੱਥਾ ਤੋਂ ਵੱਧ ਹੈ।",
+        duplicateError: "ਇਹ ਪਿਕਅੱਪ ਬੇਨਤੀ ਪਹਿਲਾਂ ਹੀ ਲੰਬਿਤ ਹੈ।",
+        cancelSuccess: "ਪਿਕਅੱਪ ਬੇਨਤੀ ਰੱਦ ਕੀਤੀ ਗਈ।",
+        yourRequests: "ਮੇਰੀਆਂ ਪਿਕਅੱਪ ਬੇਨਤੀਆਂ",
+        customerNoRequests: "ਤੁਹਾਡੀਆਂ ਭੇਜੀਆਂ ਪਿਕਅੱਪ ਬੇਨਤੀਆਂ ਅਤੇ ਸਥਿਤੀ ਇੱਥੇ ਦਿਖਾਈ ਦੇਵੇਗੀ।",
+        estimateSubjectNote: "ਤੋਲ ਅਤੇ ਗੁਣਵੱਤਾ ਉੱਤੇ ਨਿਰਭਰ",
+        statusHintPending: "ਨੇੜਲੇ ਕਲੈਕਟਰ ਵੱਲੋਂ ਮਨਜ਼ੂਰੀ ਦੀ ਉਡੀਕ ਹੈ।",
+        statusHintAccepted: "ਕਲੈਕਟਰ ਨੇ ਮਨਜ਼ੂਰ ਕੀਤਾ — ਪਿਕਅੱਪ ਤੈਅ ਹੈ।",
+        statusHintCompleted: "ਪਿਕਅੱਪ ਪੂਰਾ ਹੋ ਗਿਆ।",
+        statusHintRejected: "ਕਲੈਕਟਰ ਨੇ ਅਸਵੀਕਾਰ ਕੀਤਾ। ਤੁਸੀਂ ਨਵੀਂ ਬੇਨਤੀ ਭੇਜ ਸਕਦੇ ਹੋ।",
+        statusHintCancelled: "ਤੁਹਾਡੇ ਵੱਲੋਂ ਰੱਦ ਕੀਤੀ ਗਈ।",
+        selectMaterialsLabel: "ਕਬਾੜ ਦੀਆਂ ਕਿਸਮਾਂ ਅਤੇ ਅੰਦਾਜ਼ਨ ਭਾਰ",
+        chooseMaterial: "ਸਮੱਗਰੀ ਚੁਣੋ",
+        addMaterialBtn: "+ ਇੱਕ ਹੋਰ ਸਮੱਗਰੀ ਸ਼ਾਮਲ ਕਰੋ",
+        totalWeightLabel: "ਕੁੱਲ ਭਾਰ",
+        mixedScrapLabel: "ਮਿਸ਼ਰਤ ਕਬਾੜ",
+        selectForPool: "ਟਰਿੱਪ ਲਈ ਚੁਣੋ",
+        acceptPooledBtn: "ਯੋਜਨਾਬੱਧ ਟਰਿੱਪ ਬਣਾਓ",
+        clearSelectionBtn: "ਸਾਫ਼ ਕਰੋ",
+        pooledBatchNote: "ਯੋਜਨਾਬੱਧ ਟਰਿੱਪ ਬਣਾਉਣ ਨਾਲ ਚੁਣੀਆਂ ਬੇਨਤੀਆਂ ਸਟਾਪ ਕ੍ਰਮ ਵਿੱਚ ਇਕੱਠੀਆਂ ਮਨਜ਼ੂਰ ਹੋਣਗੀਆਂ (ਰੂਟ ਮੈਪਿੰਗ/ETA ਬਾਕੀ)।",
+        plannedTripsTag: "ਯੋਜਨਾਬੱਧ ਟਰਿੱਪ",
+        plannedTripsTitle: "ਮੇਰੀਆਂ ਯੋਜਨਾਬੱਧ ਪਿਕਅੱਪ ਟਰਿੱਪਾਂ",
+        noPlannedTrips: "ਹਾਲੇ ਕੋਈ ਯੋਜਨਾਬੱਧ ਟਰਿੱਪ ਨਹੀਂ ਹੈ। ਟਰਿੱਪ ਬਣਾਉਣ ਲਈ ਹੇਠਾਂ ਲੰਬਿਤ ਬੇਨਤੀਆਂ ਚੁਣੋ।",
+        startPickupBtn: "ਇਹ ਪਿਕਅੱਪ ਸ਼ੁਰੂ ਕਰੋ",
+        releaseBtn: "ਲੰਬਿਤ ਵਿੱਚ ਵਾਪਸ ਭੇਜੋ",
+        etaPendingNote: "ETA: ਰੂਟ ਮੈਪਿੰਗ ਬਾਕੀ",
+        pickupStartedLabel: "ਪਿਕਅੱਪ ਸ਼ੁਰੂ ਹੋ ਚੁੱਕਾ ਹੈ",
+        cutoffBlockedMsg: "ਇਹ ਪਿਕਅੱਪ ਪਹਿਲਾਂ ਹੀ ਸ਼ੁਰੂ ਹੋ ਚੁੱਕਾ ਹੈ ਅਤੇ ਹੁਣ ਰੱਦ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ।",
+        cancelAcceptedHint: "ਪਿਕਅੱਪ ਸ਼ੁਰੂ ਹੋਣ ਤੱਕ ਤੁਸੀਂ ਰੱਦ ਕਰ ਸਕਦੇ ਹੋ।",
+        moveUpLabel: "ਉੱਪਰ ਕਰੋ",
+        moveDownLabel: "ਹੇਠਾਂ ਕਰੋ",
+        pickupCoordsLabel: "ਪਿਕਅੱਪ GPS ਟਿਕਾਣਾ (1 ਕਿਲੋਮੀਟਰ ਘੇਰੇ ਵਿੱਚ ਮਿਲਾਣ ਲਈ)",
+        useGpsBtn: "📍 ਮੌਜੂਦਾ ਟਿਕਾਣਾ ਵਰਤੋ (GPS)",
+        invalidCoordsError: "ਕਿਰਪਾ ਕਰਕੇ ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ 'ਮੌਜੂਦਾ ਟਿਕਾਣਾ ਵਰਤੋ (GPS)' ਉੱਤੇ ਟੈਪ ਕਰੋ ਤਾਂ ਜੋ 1 ਕਿਲੋਮੀਟਰ ਦੇ ਅੰਦਰ ਨੇੜਲੇ ਕਲੈਕਟਰ ਤੁਹਾਡੀ ਬੇਨਤੀ ਦੇਖ ਸਕਣ।",
+        gpsLocating: "ਤੁਹਾਡਾ ਮੌਜੂਦਾ GPS ਟਿਕਾਣਾ ਪ੍ਰਾਪਤ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ...",
+        gpsSuccess: "ਮੌਜੂਦਾ GPS ਟਿਕਾਣਾ ਪ੍ਰਾਪਤ ਹੋ ਗਿਆ ਹੈ।",
+        gpsDenied: "ਟਿਕਾਣੇ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਮਿਲੀ। ਕਿਰਪਾ ਕਰਕੇ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਲੋਕੇਸ਼ਨ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ ਅਤੇ 'ਮੌਜੂਦਾ ਟਿਕਾਣਾ ਵਰਤੋ (GPS)' ਉੱਤੇ ਟੈਪ ਕਰੋ।",
+        gpsUnavailable: "ਤੁਹਾਡਾ ਮੌਜੂਦਾ GPS ਟਿਕਾਣਾ ਪ੍ਰਾਪਤ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਡਿਵਾਈਸ ਦੀਆਂ ਲੋਕੇਸ਼ਨ ਸੈਟਿੰਗਾਂ ਚੈੱਕ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+        gpsUnsupported: "ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ GPS ਟਿਕਾਣਾ ਸਮਰਥਿਤ ਨਹੀਂ ਹੈ। 1 ਕਿਲੋਮੀਟਰ ਮਿਲਾਣ ਲਈ ਬ੍ਰਾਊਜ਼ਰ ਲੋਕੇਸ਼ਨ ਪਹੁੰਚ ਜ਼ਰੂਰੀ ਹੈ।",
+        serviceBaseTitle: "ਸਰਵਿਸ-ਬੇਸ ਟਿਕਾਣਾ",
+        serviceBaseSubtitle: "1 ਕਿਲੋਮੀਟਰ ਘੇਰੇ ਵਿੱਚ ਗਾਹਕ ਬੇਨਤੀਆਂ ਦੇਖਣ ਲਈ ਇੱਕ ਪੱਕਾ ਬੇਸ ਟਿਕਾਣਾ ਸੈੱਟ ਕਰੋ।",
+        baseLabelInput: "ਬੇਸ ਖੇਤਰ / ਟਿਕਾਣੇ ਦਾ ਨਾਮ",
+        saveBaseBtn: "ਬੇਸ ਟਿਕਾਣਾ ਸੇਵ ਕਰੋ",
+        editBaseBtn: "ਬੇਸ ਟਿਕਾਣਾ ਬਦਲੋ",
+        cancelBaseEditBtn: "ਰੱਦ ਕਰੋ",
+        baseNotSetShort: "ਸੈੱਟ ਨਹੀਂ",
+        radiusMatchingNote: "1 ਕਿਲੋਮੀਟਰ ਹੈਵਰਸਾਈਨ ਘੇਰਾ ਮਿਲਾਣ",
+        baseRequiredMessage: "ਮੇਰਾ ਸਰਵਿਸ-ਬੇਸ ਟਿਕਾਣਾ ਚੁਣੋ",
+        baseSavedMessage: "ਸਰਵਿਸ-ਬੇਸ ਟਿਕਾਣਾ ਸੇਵ ਹੋ ਗਿਆ। 1 ਕਿਲੋਮੀਟਰ ਦੇ ਅੰਦਰ ਨੇੜਲੀਆਂ ਬੇਨਤੀਆਂ ਦਿਖਾਈਆਂ ਜਾ ਰਹੀਆਂ ਹਨ।",
+        baseInvalidMessage: "ਕਿਰਪਾ ਕਰਕੇ ਬੇਸ ਟਿਕਾਣੇ ਦਾ ਨਾਮ ਦਰਜ ਕਰੋ ਅਤੇ ਪਹਿਲਾਂ 'ਮੌਜੂਦਾ ਟਿਕਾਣਾ ਵਰਤੋ (GPS)' ਉੱਤੇ ਟੈਪ ਕਰੋ।",
+        kmAwayLabel: "ਕਿਲੋਮੀਟਰ ਦੂਰ",
+        noNearbyWithinRadius: "ਤੁਹਾਡੇ ਸੇਵ ਕੀਤੇ ਸਰਵਿਸ-ਬੇਸ ਟਿਕਾਣੇ ਦੇ 1 ਕਿਲੋਮੀਟਰ ਅੰਦਰ ਕੋਈ ਪਿਕਅੱਪ ਬੇਨਤੀ ਨਹੀਂ ਮਿਲੀ।",
+        heroTitleLead: "ਆਪਣੇ ਕਬਾੜ ਨੂੰ",
+        heroTitleAccent: "ਨਵੀਂ ਜ਼ਿੰਦਗੀ ਦਿਓ।",
+        tag: "♻ ਸਮਾਰਟ ਰੀਸਾਈਕਲਿੰਗ ਪਲੇਟਫਾਰਮ",
+        heroNote: "🌱 ਸਰਲ. ਸਮਾਰਟ. ਟਿਕਾਊ.",
+        pageTitle: "ScrapConnect | ਸਮਾਰਟ ਕਬਾੜ ਸੰਗ੍ਰਹਿ",
+        footerText: "© 2026 ScrapConnect | ਰੀਸਾਈਕਲਿੰਗ ਨੂੰ ਆਸਾਨ ਬਣਾਉਂਦੇ ਹੋਏ 🌱",
+        heroCardTag: "ਸਮਾਰਟ ਪਿਕਅੱਪ",
+        heroCardTitle: "ਪਿਕਅੱਪ ਹੋਇਆ ਆਸਾਨ",
+        heroCardLive: "● ਲਾਈਵ",
+        heroCardPickupTag: "ਤੁਹਾਡਾ ਪਿਕਅੱਪ",
+        heroCardScrapDesc: "ਮਿਸ਼ਰਤ ਰੀਸਾਈਕਲ ਕਬਾੜ",
+        heroCardWeight: "15 ਕਿਲੋ",
+        heroCardCollector: "ਨੇੜਲਾ ਕਲੈਕਟਰ",
+        heroCardReady: "ਪਿਕਅੱਪ ਲਈ ਤਿਆਰ",
+        heroCardFooter: "ਇੱਕ ਸਾਫ਼-ਸੁਥਰਾ ਮੁਹੱਲਾ ਇੱਥੋਂ ਸ਼ੁਰੂ ਹੁੰਦਾ ਹੈ।",
+        ourProcess: "ਸਾਡੀ ਪ੍ਰਕਿਰਿਆ",
+        journeyDescription: "ਜ਼ਿੰਮੇਵਾਰ ਰੀਸਾਈਕਲਿੰਗ ਵੱਲ ਇੱਕ ਸਰਲ ਸਫ਼ਰ।",
+        doorstep: "ਤੁਹਾਡਾ ਦਰਵਾਜ਼ਾ",
+        doorstepText: "ਆਪਣੀ ਕਬਾੜ ਪਿਕਅੱਪ ਬੇਨਤੀ ਦਰਜ ਕਰੋ।",
+        nearbyCollector: "ਨੇੜਲਾ ਕਲੈਕਟਰ",
+        collectorText: "ਸਥਾਨਕ ਕਲੈਕਟਰ ਨਾਲ ਜੁੜੋ।",
+        recycling: "ਰੀਸਾਈਕਲਿੰਗ",
+        recyclingText: "ਰੀਸਾਈਕਲ ਹੋਣ ਵਾਲੀ ਸਮੱਗਰੀ ਨੂੰ ਨਵੀਂ ਜ਼ਿੰਦਗੀ ਦਿਓ।",
+        whatWeCollect: "ਅਸੀਂ ਕੀ ਇਕੱਠਾ ਕਰਦੇ ਹਾਂ",
+        materialsTitle: "ਹਰ ਸਮੱਗਰੀ ਨੂੰ ਦੂਜਾ ਮੌਕਾ ਮਿਲਦਾ ਹੈ।",
+        materialsDescription: "ਆਮ ਰੀਸਾਈਕਲ ਹੋਣ ਵਾਲੀਆਂ ਸਮੱਗਰੀਆਂ ਦੇਖੋ।",
+        paper: "ਕਾਗਜ਼",
+        cardboard: "ਗੱਤਾ",
+        plastic: "ਪਲਾਸਟਿਕ",
+        metal: "ਧਾਤ",
+        iron: "ਲੋਹਾ",
+        otherMetal: "ਹੋਰ ਧਾਤ",
+        whyUs: "ScrapConnect ਕਿਉਂ?",
+        whyTitle: "ਲੋਕਾਂ ਲਈ ਤਿਆਰ ਕੀਤਾ ਗਿਆ। ਕੁਦਰਤ ਤੋਂ ਪ੍ਰੇਰਿਤ।",
+        nearbyMatching: "ਨੇੜਲਾ ਮਿਲਾਣ",
+        nearbyMatchingText: "ਗਾਹਕਾਂ ਨੂੰ ਉਪਲਬਧ ਸਥਾਨਕ ਕਲੈਕਟਰਾਂ ਨਾਲ ਜੋੜਦਾ ਹੈ।",
+        flexiblePickups: "ਲਚਕਦਾਰ ਪਿਕਅੱਪ",
+        flexiblePickupsText: "ਵਿਅਕਤੀਗਤ ਪਿਕਅੱਪ ਜਾਂ ਢੁੱਕਵੀਆਂ ਪੂਲਡ ਟਰਿੱਪਾਂ ਚੁਣੋ।",
+        multipleLanguages: "ਕਈ ਭਾਸ਼ਾਵਾਂ",
+        multipleLanguagesText: "ਪਲੇਟਫਾਰਮ ਨੂੰ ਹੋਰ ਭਾਰਤੀ ਉਪਭੋਗਤਾਵਾਂ ਲਈ ਸੁਲਭ ਬਣਾਉਂਦਾ ਹੈ।",
+        lowData: "ਘੱਟ ਡਾਟਾ ਵਰਤੋਂ",
+        lowDataText: "ਬੇਲੋੜੀ ਇੰਟਰਨੈੱਟ ਖਪਤ ਨੂੰ ਘਟਾਉਣ ਲਈ ਤਿਆਰ ਕੀਤਾ ਗਿਆ।",
+        customerPanel: "ਗਾਹਕ ਪੈਨਲ",
+        customerWelcome: "ਆਪਣੇ ਰੀਸਾਈਕਲ ਹੋਣ ਵਾਲੇ ਕਬਾੜ ਨੂੰ ਕੀਮਤੀ ਬਣਾਓ।",
+        requestDescription: "ਸਾਨੂੰ ਦੱਸੋ ਕਿ ਤੁਸੀਂ ਕੀ ਰੀਸਾਈਕਲ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ।",
+        samplePrices: "ਪ੍ਰਤੀ ਕਿਲੋ ਨਮੂਨਾ ਡੈਮੋ ਭਾਅ।",
+        priceNote: "ਇਹ ਸਿਰਫ਼ ਦਿਖਾਉਣ ਲਈ ਨਮੂਨਾ ਭਾਅ ਹਨ। ਅੰਤਿਮ ਭਾਅ ਸਮੱਗਰੀ ਦੀ ਗੁਣਵੱਤਾ ਅਤੇ ਭਾਰ ਉੱਤੇ ਨਿਰਭਰ ਕਰਦੇ ਹਨ।",
+        requestTrackerTag: "ਬੇਨਤੀ ਟਰੈਕਰ",
+        collectorPanel: "ਕਲੈਕਟਰ ਪੈਨਲ",
+        collectorWelcome: "ਨੇੜਲੇ ਕਬਾੜ ਪਿਕਅੱਪ ਦੇ ਮੌਕੇ ਲੱਭੋ।",
+        availabilityDescription: "ਨੇੜਲੇ ਗਾਹਕਾਂ ਨੂੰ ਦੱਸੋ ਕਿ ਤੁਸੀਂ ਕਦੋਂ ਉਪਲਬਧ ਹੋ।",
+        vehicleCapacity: "ਵਾਹਨ ਸਮਰੱਥਾ",
+        pickupRequests: "ਪਿਕਅੱਪ ਬੇਨਤੀਆਂ",
+        pickupOpportunities: "ਪਿਕਅੱਪ ਦੇ ਮੌਕੇ",
+        newRequests: "ਨਵੀਆਂ ਨੇੜਲੀਆਂ ਬੇਨਤੀਆਂ ਇੱਥੇ ਦਿਖਾਈ ਦੇਣਗੀਆਂ।",
+        materialSelectAria: "ਕਬਾੜ ਦੀ ਸਮੱਗਰੀ",
+        weightPlaceholder: "ਭਾਰ (ਕਿਲੋ)",
+        weightAria: "ਅੰਦਾਜ਼ਨ ਭਾਰ (ਕਿਲੋ)",
+        removeMaterialTitle: "ਸਮੱਗਰੀ ਹਟਾਓ",
+        locationPlaceholder: "ਆਪਣਾ ਖੇਤਰ ਜਾਂ ਇਲਾਕਾ ਦਰਜ ਕਰੋ",
+        landmarkPlaceholder: "ਨੇੜਲੀ ਕੋਈ ਨਿਸ਼ਾਨੀ ਦਰਜ ਕਰੋ",
+        baseLabelPlaceholder: "ਜਿਵੇਂ: ਅਡਾਜਨ ਡਿਪੋ",
+        kgUnit: "ਕਿਲੋ",
+        estPrefix: "ਅੰਦਾਜ਼ਨ",
+        statusPending: "ਲੰਬਿਤ",
+        statusAccepted: "ਮਨਜ਼ੂਰ",
+        statusRejected: "ਅਸਵੀਕਾਰ",
+        statusCompleted: "ਪੂਰਾ",
+        statusCancelled: "ਰੱਦ",
+        tripStatusPlanned: "ਯੋਜਨਾਬੱਧ",
+        tripStatusInProgress: "ਜਾਰੀ ਹੈ",
+        tripStatusCompleted: "ਪੂਰਾ",
+        acceptBtn: "ਮਨਜ਼ੂਰ ਕਰੋ",
+        rejectBtn: "ਅਸਵੀਕਾਰ ਕਰੋ",
+        completeBtn: "ਪੂਰਾ ਹੋਇਆ ਮਾਰਕ ਕਰੋ",
+        cancelBtn: "ਰੱਦ ਕਰੋ",
+        nearLabel: "ਨੇੜੇ",
+        requestedAtLabel: "ਬੇਨਤੀ ਸਮਾਂ",
+        justNowLabel: "ਹੁਣੇ ਹੀ",
+        tripPrefix: "ਟਰਿੱਪ",
+        stopLabel: "ਸਟਾਪ",
+        ofLabel: "ਵਿੱਚੋਂ",
+        stopsUnit: "ਸਟਾਪ",
+        activeLoadLabel: "ਸਰਗਰਮ ਭਾਰ",
+        totalLabel: "ਕੁੱਲ",
+        availableCountLabel: "ਉਪਲਬਧ",
+        loadedCountLabel: "ਲੋਡ ਹੈ",
+        selectedCountLabel: "ਚੁਣੀਆਂ ਗਈਆਂ",
+        projectedLoadLabel: "ਅੰਦਾਜ਼ਨ ਭਾਰ",
+        projectedCapacityError: "ਅੰਦਾਜ਼ਨ ਭਾਰ ({projected} {kgUnit}) {max} {kgUnit} ਵਾਹਨ ਸਮਰੱਥਾ ਤੋਂ ਵੱਧ ਹੈ।",
+        feedbackOnlineFirstAccept: "ਪਿਕਅੱਪ ਬੇਨਤੀਆਂ ਮਨਜ਼ੂਰ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਕਿਰਪਾ ਕਰਕੇ ਔਨਲਾਈਨ ਹੋਵੋ।",
+        feedbackOutsideRadius: "ਮਨਜ਼ੂਰ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ: ਬੇਨਤੀ ਤੁਹਾਡੇ 1 ਕਿਲੋਮੀਟਰ ਸੇਵਾ ਘੇਰੇ ਤੋਂ ਬਾਹਰ ਹੈ।",
+        feedbackCapacityExceededSingle: "ਮਨਜ਼ੂਰ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ: {reqWeight} {kgUnit} ਭਾਰ {max} {kgUnit} ਵਾਹਨ ਸਮਰੱਥਾ ਤੋਂ ਵੱਧ ਹੈ (ਇਸ ਵੇਲੇ {currentLoad} {kgUnit} ਲੋਡ ਹੈ)।",
+        feedbackAcceptedSingle: "ਪਿਕਅੱਪ ਮਨਜ਼ੂਰ ਹੋਇਆ ({nextLoad} {kgUnit} / {max} {kgUnit} ਲੋਡ ਹੈ)।",
+        feedbackOnlineFirstTrip: "ਯੋਜਨਾਬੱਧ ਟਰਿੱਪ ਬਣਾਉਣ ਤੋਂ ਪਹਿਲਾਂ ਕਿਰਪਾ ਕਰਕੇ ਔਨਲਾਈਨ ਹੋਵੋ।",
+        feedbackTripCancelledUnavailable: "ਟਰਿੱਪ ਬਣਾਉਣਾ ਰੱਦ ਹੋਇਆ: ਚੁਣੀਆਂ ਗਈਆਂ ਇੱਕ ਜਾਂ ਵੱਧ ਬੇਨਤੀਆਂ ਹੁਣ 1 ਕਿਲੋਮੀਟਰ ਦੇ ਅੰਦਰ ਲੰਬਿਤ ਨਹੀਂ ਹਨ। ਕੋਈ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਨਹੀਂ ਕੀਤੀ ਗਈ।",
+        feedbackTripCancelledCapacity: "ਟਰਿੱਪ ਬਣਾਉਣਾ ਰੱਦ ਹੋਇਆ: {batchWeight} {kgUnit} ਭਾਰ {max} {kgUnit} ਵਾਹਨ ਸਮਰੱਥਾ ਤੋਂ ਵੱਧ ਹੈ (ਇਸ ਵੇਲੇ {currentLoad} {kgUnit} ਲੋਡ ਹੈ)। ਕੋਈ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਨਹੀਂ ਕੀਤੀ ਗਈ।",
+        feedbackTripCreated: "{tripLabel} ਬਣਾਈ ਗਈ — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} ਲੋਡ ਹੈ)।",
+        feedbackPickupStarted: "ਇਸ ਗਾਹਕ ਲਈ ਪਿਕਅੱਪ ਸ਼ੁਰੂ ਹੋ ਗਿਆ ਹੈ। ਇਸ ਸਟਾਪ ਲਈ ਰੱਦ ਕਰਨਾ ਹੁਣ ਲਾਕ ਹੈ।",
+        feedbackReleasedToPending: "ਅਧੂਰੀ ਬੇਨਤੀ ਵਾਪਸ ਲੰਬਿਤ ਵਿੱਚ ਭੇਜੀ ਗਈ।",
+        feedbackTripOrderUpdated: "ਟਰਿੱਪ ਸਟਾਪ ਕ੍ਰਮ ਅੱਪਡੇਟ ਕੀਤਾ ਗਿਆ।",
+        feedbackRequestRejected: "ਪਿਕਅੱਪ ਬੇਨਤੀ ਅਸਵੀਕਾਰ ਕੀਤੀ ਗਈ।",
+        feedbackRequestCompleted: "ਪਿਕਅੱਪ ਪੂਰਾ ਮਾਰਕ ਕੀਤਾ ਗਿਆ। ਵਾਹਨ ਸਮਰੱਥਾ ਅੱਪਡੇਟ ਹੋ ਗਈ।",
+        feedbackCollectorOnline: "ਤੁਸੀਂ ਹੁਣ ਔਨਲਾਈਨ ਹੋ ਅਤੇ ਪਿਕਅੱਪ ਮਨਜ਼ੂਰ ਕਰਨ ਲਈ ਤਿਆਰ ਹੋ।",
+        feedbackCollectorOffline: "ਤੁਸੀਂ ਹੁਣ ਔਫਲਾਈਨ ਹੋ।",
+        kmUnit: "ਕਿਲੋਮੀਟਰ",
+        serviceBaseUnavailableError: "ਟਿਕਾਣੇ ਦੀ ਪੁਸ਼ਟੀ ਲੋੜੀਂਦੀ ਹੈ: ਅਜੇ ਤੱਕ ਕਲੈਕਟਰ ਦਾ ਸਰਵਿਸ-ਬੇਸ GPS ਟਿਕਾਣਾ ਸੇਵ ਨਹੀਂ ਹੋਇਆ, ਇਸ ਲਈ ਤੁਹਾਡੀ 1 ਕਿਲੋਮੀਟਰ ਯੋਗਤਾ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋ ਸਕੀ।",
+        outOfRadiusError: "ਪਿਕਅੱਪ ਬੇਨਤੀ ਰੋਕੀ ਗਈ: ਤੁਹਾਡਾ GPS ਟਿਕਾਣਾ {distance} {kmUnit} ਦੂਰ ਹੈ, ਜੋ ਸਾਡੇ {maxRadius} {kmUnit} ਸੇਵਾ ਘੇਰੇ ਤੋਂ ਬਾਹਰ ਹੈ।",
+        feedbackLocationVerificationRequired: "ਟਿਕਾਣੇ ਦੀ ਪੁਸ਼ਟੀ ਲੋੜੀਂਦੀ ਹੈ: ਕਿਰਪਾ ਕਰਕੇ ਪਹਿਲਾਂ ਆਪਣਾ ਸਰਵਿਸ-ਬੇਸ GPS ਟਿਕਾਣਾ ਸੇਵ ਕਰੋ।",
+        feedbackRequestCoordsMissing: "ਮਨਜ਼ੂਰ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ: ਇਸ ਬੇਨਤੀ ਵਿੱਚ 1 ਕਿਲੋਮੀਟਰ ਪੁਸ਼ਟੀ ਲਈ ਵੈਧ ਗਾਹਕ GPS ਨਿਰਦੇਸ਼ਾਂਕ ਨਹੀਂ ਹਨ।"
+    },
+
+    bn: {
+        getStarted: "শুরু করুন →",
+        heroTitle: "আপনার পুরোনো জিনিসকে দিন নতুন জীবন।",
+        heroDescription: "কাছাকাছি সংগ্রাহকদের সঙ্গে যোগাযোগ করুন এবং সহজে পিকআপ বুক করুন।",
+        journeyTitle: "পুরোনো জিনিস থেকে সুন্দর আগামীর পথে।",
+        customerRole: "আমি একজন গ্রাহক",
+        collectorRole: "আমি একজন সংগ্রাহক",
+        customerTitle: "ScrapConnect-এ আপনাকে স্বাগতম!",
+        collectorTitle: "সংগ্রাহককে স্বাগতম!",
+        schedulePickup: "স্ক্র্যাপ পিকআপ বুক করুন",
+        selectMaterial: "স্ক্র্যাপের ধরন নির্বাচন করুন",
+        weightLabel: "আনুমানিক ওজন (কেজি)",
+        locationLabel: "পিকআপের স্থান",
+        landmarkLabel: "কাছাকাছি পরিচিত স্থান",
+        submitRequest: "পিকআপের অনুরোধ পাঠান →",
+        scrapPrices: "আজকের আনুমানিক স্ক্র্যাপের দাম",
+        availability: "আমার উপলব্ধতা",
+        goOnline: "অনলাইন হন",
+        goOffline: "অফলাইন হন",
+        nearbyRequests: "কাছাকাছি অনুরোধ",
+        noRequests: "এখনও কোনো পিকআপের অনুরোধ নেই",
+        backHome: "← হোমে ফিরে যান",
+        success: "আপনার পিকআপের অনুরোধ সফলভাবে পাঠানো হয়েছে!",
+        error: "অনুগ্রহ করে সব তথ্য সঠিকভাবে পূরণ করুন।",
+        payoutPreviewLabel: "আনুমানিক মূল্য",
+        payoutPrompt: "আনুমানিক হিসাব দেখতে ধরন নির্বাচন করুন এবং ওজন লিখুন।",
+        payoutDisclaimer: "এটি কেবল আনুমানিক হিসাব। চূড়ান্ত মূল্য প্রকৃত ওজন ও মানের ওপর নির্ভর করবে।",
+        payoutCapacityNote: "দ্রষ্টব্য: এটি একটি ট্রিপের 40 কেজি ধারণক্ষমতার বেশি।",
+        duplicateError: "এই পিকআপের অনুরোধটি ইতিমধ্যেই অপেক্ষমাণ আছে।",
+        cancelSuccess: "পিকআপের অনুরোধ বাতিল করা হয়েছে।",
+        yourRequests: "আমার পিকআপের অনুরোধ",
+        customerNoRequests: "আপনার পাঠানো পিকআপের অনুরোধ এবং অবস্থা এখানে দেখা যাবে।",
+        estimateSubjectNote: "ওজন ও মানের ওপর নির্ভরশীল",
+        statusHintPending: "কাছাকাছি সংগ্রাহকের গ্রহণের অপেক্ষায়।",
+        statusHintAccepted: "সংগ্রাহক গ্রহণ করেছেন — পিকআপ নির্ধারিত হয়েছে।",
+        statusHintCompleted: "পিকআপ সম্পন্ন হয়েছে।",
+        statusHintRejected: "সংগ্রাহক প্রত্যাখ্যান করেছেন। আপনি নতুন অনুরোধ পাঠাতে পারেন।",
+        statusHintCancelled: "আপনি বাতিল করেছেন।",
+        selectMaterialsLabel: "স্ক্র্যাপের ধরন ও আনুমানিক ওজন",
+        chooseMaterial: "ধরন নির্বাচন করুন",
+        addMaterialBtn: "+ আরও একটি ধরন যোগ করুন",
+        totalWeightLabel: "মোট ওজন",
+        mixedScrapLabel: "মিশ্র স্ক্র্যাপ",
+        selectForPool: "ট্রিপের জন্য বাছুন",
+        acceptPooledBtn: "পরিকল্পিত ট্রিপ তৈরি করুন",
+        clearSelectionBtn: "মুছুন",
+        pooledBatchNote: "পরিকল্পিত ট্রিপ তৈরি করলে নির্বাচিত অনুরোধগুলো স্টপ ক্রমে একসঙ্গে গৃহীত হবে (রুট ম্যাপিং/ETA বাকি)।",
+        plannedTripsTag: "পরিকল্পিত ট্রিপ",
+        plannedTripsTitle: "আমার পরিকল্পিত পিকআপ ট্রিপ",
+        noPlannedTrips: "এখনও কোনো পরিকল্পিত ট্রিপ নেই। ট্রিপ তৈরি করতে নিচের অপেক্ষমাণ অনুরোধ বাছুন।",
+        startPickupBtn: "এই পিকআপ শুরু করুন",
+        releaseBtn: "অপেক্ষমাণে ফেরত দিন",
+        etaPendingNote: "ETA: রুট ম্যাপিং বাকি",
+        pickupStartedLabel: "পিকআপ শুরু হয়েছে",
+        cutoffBlockedMsg: "এই পিকআপ ইতিমধ্যেই শুরু হয়ে গেছে এবং আর বাতিল করা যাবে না।",
+        cancelAcceptedHint: "পিকআপ শুরু না হওয়া পর্যন্ত আপনি বাতিল করতে পারবেন।",
+        moveUpLabel: "ওপরে তুলুন",
+        moveDownLabel: "নিচে নামান",
+        pickupCoordsLabel: "পিকআপ GPS অবস্থান (১ কিমি ব্যাসার্ধে মিলের জন্য)",
+        useGpsBtn: "📍 বর্তমান অবস্থান ব্যবহার করুন (GPS)",
+        invalidCoordsError: "অনুগ্রহ করে পাঠানোর আগে 'বর্তমান অবস্থান ব্যবহার করুন (GPS)'-এ ট্যাপ করুন যাতে ১ কিমির মধ্যে কাছাকাছি সংগ্রাহকরা আপনার অনুরোধ দেখতে পারেন।",
+        gpsLocating: "আপনার বর্তমান GPS অবস্থান নেওয়া হচ্ছে...",
+        gpsSuccess: "বর্তমান GPS অবস্থান গৃহীত হয়েছে।",
+        gpsDenied: "অবস্থানের অনুমতি প্রত্যাখ্যান করা হয়েছে। অনুগ্রহ করে ব্রাউজারে অবস্থানের অনুমতি দিন এবং 'বর্তমান অবস্থান ব্যবহার করুন (GPS)'-এ ট্যাপ করুন।",
+        gpsUnavailable: "আপনার বর্তমান GPS অবস্থান পাওয়া যায়নি। অনুগ্রহ করে ডিভাইসের লোকেশন সেটিংস পরীক্ষা করে আবার চেষ্টা করুন।",
+        gpsUnsupported: "এই ব্রাউজারে GPS অবস্থান সমর্থিত নয়। ১ কিমি মিলের জন্য ব্রাউজারের লোকেশন অ্যাক্সেস প্রয়োজন।",
+        serviceBaseTitle: "সার্ভিস-বেস অবস্থান",
+        serviceBaseSubtitle: "১ কিমি ব্যাসার্ধের মধ্যে গ্রাহকের অনুরোধ দেখতে একটি নির্দিষ্ট বেস অবস্থান সেট করুন।",
+        baseLabelInput: "বেস এলাকা / স্থানের নাম",
+        saveBaseBtn: "বেস অবস্থান সংরক্ষণ করুন",
+        editBaseBtn: "বেস অবস্থান পরিবর্তন করুন",
+        cancelBaseEditBtn: "বাতিল",
+        baseNotSetShort: "সেট করা হয়নি",
+        radiusMatchingNote: "১ কিমি হ্যাভারসাইন ব্যাসার্ধ মিল",
+        baseRequiredMessage: "আমার সার্ভিস-বেস অবস্থান নির্বাচন করুন",
+        baseSavedMessage: "সার্ভিস-বেস অবস্থান সংরক্ষিত হয়েছে। ১ কিমির মধ্যে কাছাকাছি অনুরোধ দেখানো হচ্ছে।",
+        baseInvalidMessage: "অনুগ্রহ করে বেস স্থানের নাম লিখুন এবং প্রথমে 'বর্তমান অবস্থান ব্যবহার করুন (GPS)'-এ ট্যাপ করুন।",
+        kmAwayLabel: "কিমি দূরে",
+        noNearbyWithinRadius: "আপনার সংরক্ষিত সার্ভিস-বেস অবস্থানের ১ কিমির মধ্যে কোনো পিকআপ অনুরোধ নেই।",
+        heroTitleLead: "আপনার পুরোনো জিনিসকে",
+        heroTitleAccent: "দিন নতুন জীবন।",
+        tag: "♻ স্মার্ট রিসাইক্লিং প্ল্যাটফর্ম",
+        heroNote: "🌱 সহজ। স্মার্ট। টেকসই।",
+        pageTitle: "ScrapConnect | স্মার্ট স্ক্র্যাপ সংগ্রহ",
+        footerText: "© 2026 ScrapConnect | রিসাইক্লিং সহজ করা হচ্ছে 🌱",
+        heroCardTag: "স্মার্ট পিকআপ",
+        heroCardTitle: "সহজ পিকআপ ব্যবস্থা",
+        heroCardLive: "● লাইভ",
+        heroCardPickupTag: "আপনার পিকআপ",
+        heroCardScrapDesc: "মিশ্র পুনর্ব্যবহারযোগ্য স্ক্র্যাপ",
+        heroCardWeight: "15 কেজি",
+        heroCardCollector: "কাছাকাছি সংগ্রাহক",
+        heroCardReady: "পিকআপের জন্য প্রস্তুত",
+        heroCardFooter: "পরিচ্ছন্ন পাড়া এখান থেকেই শুরু হয়।",
+        ourProcess: "আমাদের প্রক্রিয়া",
+        journeyDescription: "দায়িত্বশীল রিসাইক্লিংয়ের পথে একটি সহজ যাত্রা।",
+        doorstep: "আপনার দোরগোড়ায়",
+        doorstepText: "আপনার স্ক্র্যাপ পিকআপের অনুরোধ জমা দিন।",
+        nearbyCollector: "কাছাকাছি সংগ্রাহক",
+        collectorText: "স্থানীয় সংগ্রাহকের সঙ্গে যুক্ত হন।",
+        recycling: "রিসাইক্লিং",
+        recyclingText: "পুনর্ব্যবহারযোগ্য সামগ্রীকে আরেকটি জীবন দিন।",
+        whatWeCollect: "আমরা যা সংগ্রহ করি",
+        materialsTitle: "প্রতিটি সামগ্রীরই দ্বিতীয় সুযোগ আছে।",
+        materialsDescription: "সাধারণ পুনর্ব্যবহারযোগ্য সামগ্রী দেখুন।",
+        paper: "কাগজ",
+        cardboard: "কার্ডবোর্ড",
+        plastic: "প্লাস্টিক",
+        metal: "ধাতু",
+        iron: "লোহা",
+        otherMetal: "অন্যান্য ধাতু",
+        whyUs: "কেন ScrapConnect?",
+        whyTitle: "মানুষের জন্য তৈরি। প্রকৃতি থেকে অনুপ্রাণিত।",
+        nearbyMatching: "কাছাকাছি ম্যাচিং",
+        nearbyMatchingText: "উপলব্ধ স্থানীয় সংগ্রাহকদের সাথে গ্রাহকদের যুক্ত করে।",
+        flexiblePickups: "নমনীয় পিকআপ",
+        flexiblePickupsText: "একক পিকআপ বা উপযুক্ত পুল্ড ট্রিপ বেছে নিন।",
+        multipleLanguages: "একাধিক ভাষা",
+        multipleLanguagesText: "আরও বেশি ভারতীয় ব্যবহারকারীর জন্য প্ল্যাটফর্মটি সহজলভ্য করে।",
+        lowData: "কম ডেটা ব্যবহার",
+        lowDataText: "অপ্রয়োজনীয় ইন্টারনেট ব্যবহার কমাতে তৈরি।",
+        customerPanel: "গ্রাহক প্যানেল",
+        customerWelcome: "আপনার পুনর্ব্যবহারযোগ্য বর্জ্যকে মূল্যবান কিছুতে পরিণত করুন।",
+        requestDescription: "আপনি কী রিসাইকেল করতে চান তা আমাদের জানান।",
+        samplePrices: "প্রতি কেজিতে নমুনা ডেমো দাম।",
+        priceNote: "এগুলো প্রদর্শনের জন্য নমুনা দাম। চূড়ান্ত দাম সামগ্রীর মান ও ওজনের ওপর নির্ভর করবে।",
+        requestTrackerTag: "অনুরোধ ট্র্যাকার",
+        collectorPanel: "সংগ্রাহক প্যানেল",
+        collectorWelcome: "কাছাকাছি স্ক্র্যাপ পিকআপের সুযোগ খুঁজুন।",
+        availabilityDescription: "আপনি কখন উপলব্ধ আছেন তা কাছাকাছি গ্রাহকদের জানান।",
+        vehicleCapacity: "গাড়ির ধারণক্ষমতা",
+        pickupRequests: "পিকআপের অনুরোধ",
+        pickupOpportunities: "পিকআপের সুযোগ",
+        newRequests: "কাছাকাছি নতুন অনুরোধ এখানে দেখা যাবে।",
+        materialSelectAria: "স্ক্র্যাপের ধরন",
+        weightPlaceholder: "ওজন (কেজি)",
+        weightAria: "আনুমানিক ওজন (কেজি)",
+        removeMaterialTitle: "সামগ্রী সরান",
+        locationPlaceholder: "আপনার এলাকা বা মহল্লা লিখুন",
+        landmarkPlaceholder: "কাছাকাছি একটি পরিচিত স্থান লিখুন",
+        baseLabelPlaceholder: "যেমন: আদাজান ডিপো",
+        kgUnit: "কেজি",
+        estPrefix: "আনুমানিক",
+        statusPending: "অপেক্ষমাণ",
+        statusAccepted: "গৃহীত",
+        statusRejected: "প্রত্যাখ্যাত",
+        statusCompleted: "সম্পন্ন",
+        statusCancelled: "বাতিল",
+        tripStatusPlanned: "পরিকল্পিত",
+        tripStatusInProgress: "চলমান",
+        tripStatusCompleted: "সম্পন্ন",
+        acceptBtn: "গ্রহণ করুন",
+        rejectBtn: "প্রত্যাখ্যান করুন",
+        completeBtn: "সম্পন্ন হিসেবে চিহ্নিত করুন",
+        cancelBtn: "বাতিল করুন",
+        nearLabel: "কাছে",
+        requestedAtLabel: "অনুরোধের সময়",
+        justNowLabel: "এইমাত্র",
+        tripPrefix: "ট্রিপ",
+        stopLabel: "স্টপ",
+        ofLabel: "এর",
+        stopsUnit: "স্টপ",
+        activeLoadLabel: "সক্রিয় ওজন",
+        totalLabel: "মোট",
+        availableCountLabel: "উপলব্ধ",
+        loadedCountLabel: "বোঝাই",
+        selectedCountLabel: "নির্বাচিত",
+        projectedLoadLabel: "সম্ভাব্য ওজন",
+        projectedCapacityError: "সম্ভাব্য ওজন ({projected} {kgUnit}) {max} {kgUnit} গাড়ির ধারণক্ষমতার চেয়ে বেশি।",
+        feedbackOnlineFirstAccept: "পিকআপ অনুরোধ গ্রহণ করার আগে অনুগ্রহ করে অনলাইন হন।",
+        feedbackOutsideRadius: "গ্রহণ করা যাবে না: অনুরোধটি আপনার ১ কিমি পরিষেবা সীমার বাইরে।",
+        feedbackCapacityExceededSingle: "গ্রহণ করা যাবে না: {reqWeight} {kgUnit} ওজন {max} {kgUnit} গাড়ির ধারণক্ষমতার চেয়ে বেশি (বর্তমানে {currentLoad} {kgUnit} বোঝাই আছে)।",
+        feedbackAcceptedSingle: "পিকআপ গৃহীত হয়েছে ({nextLoad} {kgUnit} / {max} {kgUnit} বোঝাই)।",
+        feedbackOnlineFirstTrip: "পরিকল্পিত ট্রিপ তৈরি করার আগে অনুগ্রহ করে অনলাইন হন।",
+        feedbackTripCancelledUnavailable: "ট্রিপ তৈরি বাতিল হয়েছে: নির্বাচিত এক বা একাধিক অনুরোধ আর ১ কিমির মধ্যে অপেক্ষমাণ নেই। কোনো অনুরোধ গৃহীত হয়নি।",
+        feedbackTripCancelledCapacity: "ট্রিপ তৈরি বাতিল হয়েছে: {batchWeight} {kgUnit} ওজন {max} {kgUnit} গাড়ির ধারণক্ষমতার চেয়ে বেশি (বর্তমানে {currentLoad} {kgUnit} বোঝাই আছে)। কোনো অনুরোধ গৃহীত হয়নি।",
+        feedbackTripCreated: "{tripLabel} তৈরি হয়েছে — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} বোঝাই)।",
+        feedbackPickupStarted: "এই গ্রাহকের জন্য পিকআপ শুরু হয়েছে। এই স্টপের বাতিলকরণ এখন লক করা হয়েছে।",
+        feedbackReleasedToPending: "অসম্পূর্ণ অনুরোধটি আবার অপেক্ষমাণ তালিকায় পাঠানো হয়েছে।",
+        feedbackTripOrderUpdated: "ট্রিপের স্টপ ক্রম আপডেট করা হয়েছে।",
+        feedbackRequestRejected: "পিকআপ অনুরোধ প্রত্যাখ্যান করা হয়েছে।",
+        feedbackRequestCompleted: "পিকআপ সম্পন্ন হিসেবে চিহ্নিত করা হয়েছে। গাড়ির ধারণক্ষমতা আপডেট হয়েছে।",
+        feedbackCollectorOnline: "আপনি এখন অনলাইনে আছেন এবং পিকআপ গ্রহণ করতে প্রস্তুত।",
+        feedbackCollectorOffline: "আপনি এখন অফলাইনে আছেন।",
+        kmUnit: "কিমি",
+        serviceBaseUnavailableError: "অবস্থান যাচাইকরণ প্রয়োজন: এখনো সংগ্রাহকের সার্ভিস-বেস GPS অবস্থান সংরক্ষিত না থাকায় আপনার ১ কিমি যোগ্যতা যাচাই করা যায়নি।",
+        outOfRadiusError: "পিকআপের অনুরোধ আটকে দেওয়া হয়েছে: আপনার GPS অবস্থান {distance} {kmUnit} দূরে, যা আমাদের {maxRadius} {kmUnit} পরিষেবা সীমার বাইরে।",
+        feedbackLocationVerificationRequired: "অবস্থান যাচাইকরণ প্রয়োজন: অনুগ্রহ করে প্রথমে আপনার সার্ভিস-বেস GPS অবস্থান সংরক্ষণ করুন।",
+        feedbackRequestCoordsMissing: "গ্রহণ করা যাবে না: ১ কিমি যাচাইয়ের জন্য এই অনুরোধে বৈধ গ্রাহক GPS স্থানাঙ্ক নেই।"
+    },
+
+    ta: {
+        getStarted: "தொடங்குங்கள் →",
+        heroTitle: "உங்கள் பழைய பொருட்களுக்கு புதிய வாழ்க்கை கொடுங்கள்.",
+        heroDescription: "அருகிலுள்ள சேகரிப்பாளர்களுடன் இணைந்து எளிதாக பிக்கப் பதிவு செய்யுங்கள்.",
+        journeyTitle: "பழைய பொருட்களிலிருந்து சிறந்த நாளை நோக்கி.",
+        customerRole: "நான் வாடிக்கையாளர்",
+        collectorRole: "நான் சேகரிப்பாளர்",
+        customerTitle: "ScrapConnect-க்கு வரவேற்கிறோம்!",
+        collectorTitle: "சேகரிப்பாளருக்கு வரவேற்கிறோம்!",
+        schedulePickup: "பிக்கப்பை பதிவு செய்யுங்கள்",
+        selectMaterial: "பொருளின் வகையைத் தேர்ந்தெடுக்கவும்",
+        weightLabel: "தோராயமான எடை (கிலோ)",
+        locationLabel: "பிக்கப் இடம்",
+        landmarkLabel: "அருகிலுள்ள அடையாளம்",
+        submitRequest: "பிக்கப் கோரிக்கையை அனுப்பவும் →",
+        scrapPrices: "இன்றைய மதிப்பிடப்பட்ட விலைகள்",
+        availability: "எனது இருப்பு நிலை",
+        goOnline: "ஆன்லைனில் செல்லவும்",
+        goOffline: "ஆஃப்லைனில் செல்லவும்",
+        nearbyRequests: "அருகிலுள்ள கோரிக்கைகள்",
+        noRequests: "பிக்கப் கோரிக்கைகள் எதுவும் இல்லை",
+        backHome: "← முகப்புக்குத் திரும்பு",
+        success: "உங்கள் பிக்கப் கோரிக்கை வெற்றிகரமாக அனுப்பப்பட்டது!",
+        error: "அனைத்து விவரங்களையும் சரியாக நிரப்பவும்.",
+        payoutPreviewLabel: "மதிப்பிடப்பட்ட தொகை",
+        payoutPrompt: "மதிப்பீட்டைப் பார்க்க பொருள் வகையையும் எடையையும் உள்ளிடவும்.",
+        payoutDisclaimer: "இது ஒரு தோராய மதிப்பீடு மட்டுமே. இறுதித் தொகை உண்மையான எடை மற்றும் தரத்தைப் பொறுத்தது.",
+        payoutCapacityNote: "குறிப்பு: இது ஒரு பயணத்தின் 40 கிலோ வரம்பை விட அதிகம்.",
+        duplicateError: "இந்த பிக்கப் கோரிக்கை ஏற்கனவே நிலுவையில் உள்ளது.",
+        cancelSuccess: "பிக்கப் கோரிக்கை ரத்து செய்யப்பட்டது.",
+        yourRequests: "எனது பிக்கப் கோரிக்கைகள்",
+        customerNoRequests: "நீங்கள் அனுப்பிய பிக்கப் கோரிக்கைகளும் அவற்றின் நிலையும் இங்கே தெரியும்.",
+        estimateSubjectNote: "எடை மற்றும் தரத்திற்கு உட்பட்டது",
+        statusHintPending: "அருகிலுள்ள சேகரிப்பாளர் ஏற்கக் காத்திருக்கிறது.",
+        statusHintAccepted: "சேகரிப்பாளர் ஏற்றுக்கொண்டார் — பிக்கப் திட்டமிடப்பட்டது.",
+        statusHintCompleted: "பிக்கப் முடிந்தது.",
+        statusHintRejected: "சேகரிப்பாளர் நிராகரித்தார். புதிய கோரிக்கையை அனுப்பலாம்.",
+        statusHintCancelled: "நீங்கள் ரத்து செய்தது.",
+        selectMaterialsLabel: "பொருட்களின் வகைகள் மற்றும் தோராய எடை",
+        chooseMaterial: "பொருளைத் தேர்ந்தெடுக்கவும்",
+        addMaterialBtn: "+ மற்றொரு பொருளைச் சேர்க்கவும்",
+        totalWeightLabel: "மொத்த எடை",
+        mixedScrapLabel: "கலப்பு பழைய பொருட்கள்",
+        selectForPool: "பயணத்திற்குத் தேர்ந்தெடு",
+        acceptPooledBtn: "திட்டமிட்ட பயணத்தை உருவாக்கு",
+        clearSelectionBtn: "அழி",
+        pooledBatchNote: "திட்டமிட்ட பயணத்தை உருவாக்கினால் தேர்ந்தெடுக்கப்பட்ட கோரிக்கைகள் நிறுத்த வரிசையில் ஒன்றாக ஏற்கப்படும் (வழித்தட மேப்பிங்/ETA நிலுவையில்).",
+        plannedTripsTag: "திட்டமிட்ட பயணங்கள்",
+        plannedTripsTitle: "எனது திட்டமிட்ட பிக்கப் பயணங்கள்",
+        noPlannedTrips: "இன்னும் திட்டமிட்ட பயணம் இல்லை. பயணத்தை உருவாக்க கீழே உள்ள நிலுவை கோரிக்கைகளைத் தேர்ந்தெடுக்கவும்.",
+        startPickupBtn: "இந்த பிக்கப்பைத் தொடங்கு",
+        releaseBtn: "நிலுவைக்குத் திருப்பி அனுப்பு",
+        etaPendingNote: "ETA: வழித்தட மேப்பிங் நிலுவையில்",
+        pickupStartedLabel: "பிக்கப் தொடங்கியது",
+        cutoffBlockedMsg: "இந்த பிக்கப் ஏற்கனவே தொடங்கிவிட்டதால் இனி ரத்து செய்ய முடியாது.",
+        cancelAcceptedHint: "பிக்கப் தொடங்கும் வரை ரத்து செய்யலாம்.",
+        moveUpLabel: "மேலே நகர்த்து",
+        moveDownLabel: "கீழே நகர்த்து",
+        pickupCoordsLabel: "பிக்கப் GPS இருப்பிடம் (1 கி.மீ சுற்றளவு பொருத்தத்திற்கு)",
+        useGpsBtn: "📍 தற்போதைய இடத்தைப் பயன்படுத்து (GPS)",
+        invalidCoordsError: "சமர்ப்பிப்பதற்கு முன் 'தற்போதைய இடத்தைப் பயன்படுத்து (GPS)' என்பதைத் தட்டவும், அப்போதுதான் 1 கி.மீக்குள் உள்ள சேகரிப்பாளர்கள் உங்கள் கோரிக்கையைப் பார்க்க முடியும்.",
+        gpsLocating: "உங்கள் தற்போதைய GPS இருப்பிடம் பெறப்படுகிறது...",
+        gpsSuccess: "தற்போதைய GPS இருப்பிடம் பெறப்பட்டது.",
+        gpsDenied: "இருப்பிட அனுமதி மறுக்கப்பட்டது. உங்கள் உலாவியில் இருப்பிட அனுமதியை இயக்கி, 'தற்போதைய இடத்தைப் பயன்படுத்து (GPS)' என்பதைத் தட்டவும்.",
+        gpsUnavailable: "உங்கள் தற்போதைய GPS இருப்பிடத்தைப் பெற முடியவில்லை. சாதன இருப்பிட அமைப்புகளைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+        gpsUnsupported: "இந்த உலாவியில் GPS இருப்பிடம் ஆதரிக்கப்படவில்லை. 1 கி.மீ பொருத்தத்திற்கு உலாவி இருப்பிட அணுகல் தேவை.",
+        serviceBaseTitle: "சேவை-அடிப்படை இருப்பிடம்",
+        serviceBaseSubtitle: "1 கி.மீ சுற்றளவில் உள்ள வாடிக்கையாளர் கோரிக்கைகளைப் பார்க்க நிலையான அடிப்படை இடத்தை அமைக்கவும்.",
+        baseLabelInput: "அடிப்படை பகுதி / இடத்தின் பெயர்",
+        saveBaseBtn: "அடிப்படை இடத்தைச் சேமி",
+        editBaseBtn: "அடிப்படை இடத்தை மாற்று",
+        cancelBaseEditBtn: "ரத்து",
+        baseNotSetShort: "அமைக்கப்படவில்லை",
+        radiusMatchingNote: "1 கி.மீ ஹேவர்சைன் சுற்றளவு பொருத்தம்",
+        baseRequiredMessage: "எனது சேவை-அடிப்படை இடத்தைத் தேர்ந்தெடுக்கவும்",
+        baseSavedMessage: "சேவை-அடிப்படை இடம் சேமிக்கப்பட்டது. 1 கி.மீக்குள் உள்ள அருகிலுள்ள கோரிக்கைகள் காட்டப்படுகின்றன.",
+        baseInvalidMessage: "அடிப்படை இடத்தின் பெயரை உள்ளிட்டு, முதலில் 'தற்போதைய இடத்தைப் பயன்படுத்து (GPS)' என்பதைத் தட்டவும்.",
+        kmAwayLabel: "கி.மீ தொலைவில்",
+        noNearbyWithinRadius: "உங்கள் சேமித்த சேவை-அடிப்படை இடத்தின் 1 கி.மீக்குள் எந்த பிக்கப் கோரிக்கையும் இல்லை.",
+        heroTitleLead: "உங்கள் பழைய பொருட்களுக்கு",
+        heroTitleAccent: "புதிய வாழ்க்கை கொடுங்கள்.",
+        tag: "♻ ஸ்மார்ட் மறுசுழற்சி தளம்",
+        heroNote: "🌱 எளிமை. புத்திசாலித்தனம். நிலையானது.",
+        pageTitle: "ScrapConnect | ஸ்மார்ட் பழைய பொருள் சேகரிப்பு",
+        footerText: "© 2026 ScrapConnect | மறுசுழற்சியை எளிதாக்குகிறது 🌱",
+        heroCardTag: "ஸ்மார்ட் பிக்கப்",
+        heroCardTitle: "பிக்கப் எளிதானது",
+        heroCardLive: "● நேரலை",
+        heroCardPickupTag: "உங்கள் பிக்கப்",
+        heroCardScrapDesc: "கலப்பு மறுசுழற்சி பொருட்கள்",
+        heroCardWeight: "15 கிலோ",
+        heroCardCollector: "அருகிலுள்ள சேகரிப்பாளர்",
+        heroCardReady: "பிக்கப்பிற்கு தயார்",
+        heroCardFooter: "தூய்மையான சுற்றுப்புறம் இங்கிருந்து தொடங்குகிறது.",
+        ourProcess: "எங்கள் செயல்முறை",
+        journeyDescription: "பொறுப்பான மறுசுழற்சியை நோக்கிய எளிய பயணம்.",
+        doorstep: "உங்கள் வீட்டு வாசல்",
+        doorstepText: "உங்கள் பிக்கப் கோரிக்கையைச் சமர்ப்பிக்கவும்.",
+        nearbyCollector: "அருகிலுள்ள சேகரிப்பாளர்",
+        collectorText: "உள்ளூர் சேகரிப்பாளருடன் இணையுங்கள்.",
+        recycling: "மறுசுழற்சி",
+        recyclingText: "மறுசுழற்சி பொருட்களுக்கு மற்றொரு வாழ்க்கை கொடுங்கள்.",
+        whatWeCollect: "நாங்கள் சேகரிப்பவை",
+        materialsTitle: "ஒவ்வொரு பொருளுக்கும் இரண்டாவது வாய்ப்பு உண்டு.",
+        materialsDescription: "பொதுவான மறுசுழற்சி பொருட்களைப் பாருங்கள்.",
+        paper: "காகிதம்",
+        cardboard: "அட்டைப்பெட்டி",
+        plastic: "பிளாஸ்டிக்",
+        metal: "உலோகம்",
+        iron: "இரும்பு",
+        otherMetal: "பிற உலோகம்",
+        whyUs: "ஏன் ScrapConnect?",
+        whyTitle: "மக்களுக்காக வடிவமைக்கப்பட்டது. இயற்கையால் ஈர்க்கப்பட்டது.",
+        nearbyMatching: "அருகிலுள்ள பொருத்தம்",
+        nearbyMatchingText: "கிடைக்கக்கூடிய உள்ளூர் சேகரிப்பாளர்களுடன் வாடிக்கையாளர்களை இணைக்கிறது.",
+        flexiblePickups: "நெகிழ்வான பிக்கப்புகள்",
+        flexiblePickupsText: "தனிப்பட்ட பிக்கப்புகள் அல்லது பொருத்தமான கூட்டுப் பயணங்களைத் தேர்ந்தெடுக்கவும்.",
+        multipleLanguages: "பல மொழிகள்",
+        multipleLanguagesText: "மேலும் பல இந்திய பயனர்களுக்கு தளத்தை அணுகக்கூடியதாக்குகிறது.",
+        lowData: "குறைந்த டேட்டா பயன்பாடு",
+        lowDataText: "தேவையற்ற இணைய பயன்பாட்டைக் குறைக்க வடிவமைக்கப்பட்டது.",
+        customerPanel: "வாடிக்கையாளர் பலகை",
+        customerWelcome: "உங்கள் மறுசுழற்சி கழிவுகளை மதிப்புமிக்கதாக மாற்றுங்கள்.",
+        requestDescription: "நீங்கள் எதை மறுசுழற்சி செய்ய விரும்புகிறீர்கள் என்பதைச் சொல்லுங்கள்.",
+        samplePrices: "ஒரு கிலோவுக்கான மாதிரி டெமோ விலைகள்.",
+        priceNote: "இவை விளக்கத்திற்கான மாதிரி விலைகள் மட்டுமே. இறுதி விலை பொருளின் தரம் மற்றும் எடையைப் பொறுத்தது.",
+        requestTrackerTag: "கோரிக்கை கண்காணிப்பு",
+        collectorPanel: "சேகரிப்பாளர் பலகை",
+        collectorWelcome: "அருகிலுள்ள பிக்கப் வாய்ப்புகளைக் கண்டறியுங்கள்.",
+        availabilityDescription: "நீங்கள் எப்போது கிடைக்கிறீர்கள் என்பதை அருகிலுள்ள வாடிக்கையாளர்களுக்குத் தெரியப்படுத்துங்கள்.",
+        vehicleCapacity: "வாகனத் திறன்",
+        pickupRequests: "பிக்கப் கோரிக்கைகள்",
+        pickupOpportunities: "பிக்கப் வாய்ப்புகள்",
+        newRequests: "புதிய அருகிலுள்ள கோரிக்கைகள் இங்கே தோன்றும்.",
+        materialSelectAria: "பொருளின் வகை",
+        weightPlaceholder: "எடை (கிலோ)",
+        weightAria: "தோராய எடை (கிலோ)",
+        removeMaterialTitle: "பொருளை நீக்கு",
+        locationPlaceholder: "உங்கள் பகுதி அல்லது இடத்தை உள்ளிடவும்",
+        landmarkPlaceholder: "அருகிலுள்ள அடையாளத்தை உள்ளிடவும்",
+        baseLabelPlaceholder: "எ.கா. அடஜன் டிப்போ",
+        kgUnit: "கிலோ",
+        estPrefix: "மதிப்பீடு",
+        statusPending: "நிலுவையில்",
+        statusAccepted: "ஏற்கப்பட்டது",
+        statusRejected: "நிராகரிக்கப்பட்டது",
+        statusCompleted: "முடிந்தது",
+        statusCancelled: "ரத்து செய்யப்பட்டது",
+        tripStatusPlanned: "திட்டமிடப்பட்டது",
+        tripStatusInProgress: "நடைபெறுகிறது",
+        tripStatusCompleted: "முடிந்தது",
+        acceptBtn: "ஏற்றுக்கொள்",
+        rejectBtn: "நிராகரி",
+        completeBtn: "முடிந்ததாகக் குறி",
+        cancelBtn: "ரத்து செய்",
+        nearLabel: "அருகில்",
+        requestedAtLabel: "கோரிய நேரம்",
+        justNowLabel: "இப்போது தான்",
+        tripPrefix: "பயணம்",
+        stopLabel: "நிறுத்தம்",
+        ofLabel: "இல்",
+        stopsUnit: "நிறுத்தம்(கள்)",
+        activeLoadLabel: "செயலில் உள்ள எடை",
+        totalLabel: "மொத்தம்",
+        availableCountLabel: "கிடைக்கிறது",
+        loadedCountLabel: "ஏற்றப்பட்டது",
+        selectedCountLabel: "தேர்ந்தெடுக்கப்பட்டது",
+        projectedLoadLabel: "மதிப்பிடப்பட்ட எடை",
+        projectedCapacityError: "மதிப்பிடப்பட்ட எடை ({projected} {kgUnit}) {max} {kgUnit} வாகனத் திறனை விட அதிகமாக உள்ளது.",
+        feedbackOnlineFirstAccept: "பிக்கப் கோரிக்கைகளை ஏற்கும் முன் ஆன்லைனில் செல்லவும்.",
+        feedbackOutsideRadius: "ஏற்க முடியாது: கோரிக்கை உங்கள் 1 கி.மீ சேவை வரம்பிற்கு வெளியே உள்ளது.",
+        feedbackCapacityExceededSingle: "ஏற்க முடியாது: {reqWeight} {kgUnit} எடை {max} {kgUnit} வாகனத் திறனை விட அதிகம் (தற்போது {currentLoad} {kgUnit} ஏற்றப்பட்டுள்ளது).",
+        feedbackAcceptedSingle: "பிக்கப் ஏற்கப்பட்டது ({nextLoad} {kgUnit} / {max} {kgUnit} ஏற்றப்பட்டது).",
+        feedbackOnlineFirstTrip: "திட்டமிட்ட பயணத்தை உருவாக்கும் முன் ஆன்லைனில் செல்லவும்.",
+        feedbackTripCancelledUnavailable: "பயண உருவாக்கம் ரத்து செய்யப்பட்டது: தேர்ந்தெடுத்த ஒன்று அல்லது அதற்கு மேற்பட்ட கோரிக்கைகள் 1 கி.மீக்குள் நிலுவையில் இல்லை. எந்தக் கோரிக்கையும் ஏற்கப்படவில்லை.",
+        feedbackTripCancelledCapacity: "பயண உருவாக்கம் ரத்து செய்யப்பட்டது: {batchWeight} {kgUnit} எடை {max} {kgUnit} வாகனத் திறனை விட அதிகம் (தற்போது {currentLoad} {kgUnit} ஏற்றப்பட்டுள்ளது). எந்தக் கோரிக்கையும் ஏற்கப்படவில்லை.",
+        feedbackTripCreated: "{tripLabel} உருவாக்கப்பட்டது — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} ஏற்றப்பட்டது).",
+        feedbackPickupStarted: "இந்த வாடிக்கையாளருக்கான பிக்கப் தொடங்கியது. இந்த நிறுத்தத்திற்கான ரத்து இப்போது பூட்டப்பட்டுள்ளது.",
+        feedbackReleasedToPending: "முடியாத கோரிக்கை மீண்டும் நிலுவைக்குத் திருப்பி அனுப்பப்பட்டது.",
+        feedbackTripOrderUpdated: "பயண நிறுத்த வரிசை புதுப்பிக்கப்பட்டது.",
+        feedbackRequestRejected: "பிக்கப் கோரிக்கை நிராகரிக்கப்பட்டது.",
+        feedbackRequestCompleted: "பிக்கப் முடிந்ததாகக் குறிக்கப்பட்டது. வாகனத் திறன் புதுப்பிக்கப்பட்டது.",
+        feedbackCollectorOnline: "நீங்கள் இப்போது ஆன்லைனில் உள்ளீர்கள், பிக்கப்புகளை ஏற்கத் தயாராக உள்ளீர்கள்.",
+        feedbackCollectorOffline: "நீங்கள் இப்போது ஆஃப்லைனில் உள்ளீர்கள்.",
+        kmUnit: "கி.மீ",
+        serviceBaseUnavailableError: "இருப்பிடச் சரிபார்ப்பு தேவை: சேகரிப்பாளரின் சேவை-அடிப்படை GPS இடம் இன்னும் சேமிக்கப்படாததால், உங்கள் 1 கி.மீ தகுதியைச் சரிபார்க்க முடியவில்லை.",
+        outOfRadiusError: "பிக்கப் கோரிக்கை தடுக்கப்பட்டது: உங்கள் GPS இடம் {distance} {kmUnit} தொலைவில் உள்ளது, இது எங்கள் {maxRadius} {kmUnit} சேவை எல்லைக்கு வெளியே உள்ளது.",
+        feedbackLocationVerificationRequired: "இருப்பிடச் சரிபார்ப்பு தேவை: முதலில் உங்கள் சேவை-அடிப்படை GPS இடத்தைச் சேமிக்கவும்.",
+        feedbackRequestCoordsMissing: "ஏற்க முடியாது: 1 கி.மீ சரிபார்ப்புக்கு தேவையான சரியான வாடிக்கையாளர் GPS ஆயத்தொலைவுகள் இந்தக் கோரிக்கையில் இல்லை."
+    },
+
+    te: {
+        getStarted: "ప్రారంభించండి →",
+        heroTitle: "మీ పాత వస్తువులకు కొత్త జీవితాన్ని ఇవ్వండి.",
+        heroDescription: "సమీపంలోని సేకరణదారులతో కనెక్ట్ అయి పికప్ బుక్ చేయండి.",
+        journeyTitle: "పాత వస్తువుల నుండి మంచి రేపటి వైపు.",
+        customerRole: "నేను కస్టమర్",
+        collectorRole: "నేను కలెక్టర్",
+        customerTitle: "ScrapConnect కు స్వాగతం!",
+        collectorTitle: "కలెక్టర్‌కు స్వాగతం!",
+        schedulePickup: "స్క్రాప్ పికప్ బుక్ చేయండి",
+        selectMaterial: "స్క్రాప్ రకాన్ని ఎంచుకోండి",
+        weightLabel: "సుమారు బరువు (కిలోలు)",
+        locationLabel: "పికప్ స్థలం",
+        landmarkLabel: "దగ్గరలోని గుర్తు",
+        submitRequest: "పికప్ అభ్యర్థన పంపండి →",
+        scrapPrices: "నేటి అంచనా స్క్రాప్ ధరలు",
+        availability: "నా అందుబాటు",
+        goOnline: "ఆన్‌లైన్‌లోకి వెళ్లండి",
+        goOffline: "ఆఫ్‌లైన్‌లోకి వెళ్లండి",
+        nearbyRequests: "సమీప అభ్యర్థనలు",
+        noRequests: "ఇంకా పికప్ అభ్యర్థనలు లేవు",
+        backHome: "← హోమ్‌కు తిరిగి వెళ్లండి",
+        success: "మీ పికప్ అభ్యర్థన విజయవంతంగా పంపబడింది!",
+        error: "దయచేసి అన్ని వివరాలను సరిగ్గా నమోదు చేయండి.",
+        payoutPreviewLabel: "అంచనా మొత్తం",
+        payoutPrompt: "అంచనా చూడటానికి రకాన్ని ఎంచుకుని బరువు నమోదు చేయండి.",
+        payoutDisclaimer: "ఇది కేవలం అంచనా మాత్రమే. తుది మొత్తం అసలు తూకం మరియు నాణ్యతపై ఆధారపడి ఉంటుంది.",
+        payoutCapacityNote: "గమనిక: ఇది ఒక ట్రిప్ 40 కిలోల సామర్థ్యాన్ని మించి ఉంది.",
+        duplicateError: "ఈ పికప్ అభ్యర్థన ఇప్పటికే పెండింగ్‌లో ఉంది.",
+        cancelSuccess: "పికప్ అభ్యర్థన రద్దు చేయబడింది.",
+        yourRequests: "నా పికప్ అభ్యర్థనలు",
+        customerNoRequests: "మీరు పంపిన పికప్ అభ్యర్థనలు మరియు స్థితి వివరాలు ఇక్కడ కనిపిస్తాయి.",
+        estimateSubjectNote: "తూకం & నాణ్యతపై ఆధారితం",
+        statusHintPending: "సమీప కలెక్టర్ అంగీకరించడానికి వేచి ఉంది.",
+        statusHintAccepted: "కలెక్టర్ అంగీకరించారు — పికప్ షెడ్యూల్ అయింది.",
+        statusHintCompleted: "పికప్ పూర్తయింది.",
+        statusHintRejected: "కలెక్టర్ తిరస్కరించారు. మీరు కొత్త అభ్యర్థన పంపవచ్చు.",
+        statusHintCancelled: "మీరు రద్దు చేశారు.",
+        selectMaterialsLabel: "స్క్రాప్ రకాలు & సుమారు బరువులు",
+        chooseMaterial: "రకాన్ని ఎంచుకోండి",
+        addMaterialBtn: "+ మరో రకాన్ని జోడించండి",
+        totalWeightLabel: "మొత్తం బరువు",
+        mixedScrapLabel: "మిశ్రమ స్క్రాప్",
+        selectForPool: "ట్రిప్ కోసం ఎంచుకోండి",
+        acceptPooledBtn: "ప్రణాళికాబద్ధమైన ట్రిప్ సృష్టించండి",
+        clearSelectionBtn: "క్లియర్",
+        pooledBatchNote: "ప్రణాళికాబద్ధమైన ట్రిప్ సృష్టించడం వల్ల ఎంచుకున్న అభ్యర్థనలు స్టాప్ క్రమంలో కలిసి ఆమోదించబడతాయి (రూట్ మ్యాపింగ్/ETA పెండింగ్).",
+        plannedTripsTag: "ప్రణాళికాబద్ధమైన ట్రిప్‌లు",
+        plannedTripsTitle: "నా ప్రణాళికాబద్ధమైన పికప్ ట్రిప్‌లు",
+        noPlannedTrips: "ఇంకా ప్రణాళికాబద్ధమైన ట్రిప్‌లు లేవు. ట్రిప్ సృష్టించడానికి క్రింది పెండింగ్ అభ్యర్థనలను ఎంచుకోండి.",
+        startPickupBtn: "ఈ పికప్ ప్రారంభించండి",
+        releaseBtn: "పెండింగ్‌కు తిరిగి పంపండి",
+        etaPendingNote: "ETA: రూట్ మ్యాపింగ్ పెండింగ్",
+        pickupStartedLabel: "పికప్ ప్రారంభమైంది",
+        cutoffBlockedMsg: "ఈ పికప్ ఇప్పటికే ప్రారంభమైనందున ఇకపై రద్దు చేయలేరు.",
+        cancelAcceptedHint: "పికప్ ప్రారంభమయ్యే వరకు మీరు రద్దు చేయవచ్చు.",
+        moveUpLabel: "పైకి జరపండి",
+        moveDownLabel: "కిందికి జరపండి",
+        pickupCoordsLabel: "పికప్ GPS స్థానం (1 కి.మీ పరిధిలో మ్యాచింగ్ కోసం)",
+        useGpsBtn: "📍 ప్రస్తుత స్థానాన్ని ఉపయోగించండి (GPS)",
+        invalidCoordsError: "1 కి.మీ లోపు సమీప కలెక్టర్లు మీ అభ్యర్థనను చూసేలా పంపే ముందు దయచేసి 'ప్రస్తుత స్థానాన్ని ఉపయోగించండి (GPS)' నొక్కండి.",
+        gpsLocating: "మీ ప్రస్తుత GPS స్థానాన్ని పొందుతోంది...",
+        gpsSuccess: "ప్రస్తుత GPS స్థానం నమోదైంది.",
+        gpsDenied: "స్థాన అనుమతి నిరాకరించబడింది. దయచేసి మీ బ్రౌజర్‌లో స్థాన అనుమతిని ఆన్ చేసి 'ప్రస్తుత స్థానాన్ని ఉపయోగించండి (GPS)' నొక్కండి.",
+        gpsUnavailable: "మీ ప్రస్తుత GPS స్థానాన్ని పొందలేకపోయాము. దయచేసి పరికర స్థాన సెట్టింగ్‌లను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
+        gpsUnsupported: "ఈ బ్రౌజర్‌లో GPS స్థానం అందుబాటులో లేదు. 1 కి.మీ మ్యాచింగ్ కోసం బ్రౌజర్ స్థాన అనుమతి అవసరం.",
+        serviceBaseTitle: "సర్వీస్-బేస్ స్థానం",
+        serviceBaseSubtitle: "1 కి.మీ పరిధిలో కస్టమర్ అభ్యర్థనలను చూడటానికి స్థిరమైన బేస్ స్థానాన్ని సెట్ చేయండి.",
+        baseLabelInput: "బేస్ ప్రాంతం / స్థలం పేరు",
+        saveBaseBtn: "బేస్ స్థానాన్ని సేవ్ చేయండి",
+        editBaseBtn: "బేస్ స్థానాన్ని మార్చండి",
+        cancelBaseEditBtn: "రద్దు చేయండి",
+        baseNotSetShort: "సెట్ చేయలేదు",
+        radiusMatchingNote: "1 కి.మీ హావర్‌సైన్ పరిధి మ్యాచింగ్",
+        baseRequiredMessage: "నా సర్వీస్-బేస్ స్థానాన్ని ఎంచుకోండి",
+        baseSavedMessage: "సర్వీస్-బేస్ స్థానం సేవ్ చేయబడింది. 1 కి.మీ లోపు సమీప అభ్యర్థనలు చూపబడుతున్నాయి.",
+        baseInvalidMessage: "దయచేసి బేస్ స్థలం పేరు నమోదు చేసి ముందుగా 'ప్రస్తుత స్థానాన్ని ఉపయోగించండి (GPS)' నొక్కండి.",
+        kmAwayLabel: "కి.మీ దూరంలో",
+        noNearbyWithinRadius: "మీ సేవ్ చేసిన సర్వీస్-బేస్ స్థానానికి 1 కి.మీ లోపు పికప్ అభ్యర్థనలు లేవు.",
+        heroTitleLead: "మీ పాత వస్తువులకు",
+        heroTitleAccent: "కొత్త జీవితాన్ని ఇవ్వండి.",
+        tag: "♻ స్మార్ట్ రీసైక్లింగ్ ప్లాట్‌ఫారమ్",
+        heroNote: "🌱 సరళం. స్మార్ట్. సుస్థిరం.",
+        pageTitle: "ScrapConnect | స్మార్ట్ స్క్రాప్ సేకరణ",
+        footerText: "© 2026 ScrapConnect | రీసైక్లింగ్‌ను సులభతరం చేస్తోంది 🌱",
+        heroCardTag: "స్మార్ట్ పికప్",
+        heroCardTitle: "పికప్ ఇప్పుడు సులభం",
+        heroCardLive: "● లైవ్",
+        heroCardPickupTag: "మీ పికప్",
+        heroCardScrapDesc: "మిశ్రమ రీసైకిల్ స్క్రాప్",
+        heroCardWeight: "15 కిలోలు",
+        heroCardCollector: "సమీప కలెక్టర్",
+        heroCardReady: "పికప్‌కు సిద్ధం",
+        heroCardFooter: "పరిశుభ్రమైన పరిసరాలు ఇక్కడి నుంచే మొదలవుతాయి.",
+        ourProcess: "మా ప్రక్రియ",
+        journeyDescription: "బాధ్యతాయుత రీసైక్లింగ్ వైపు సులభమైన ప్రయాణం.",
+        doorstep: "మీ ఇంటి వద్ద",
+        doorstepText: "మీ స్క్రాప్ పికప్ అభ్యర్థనను పంపండి.",
+        nearbyCollector: "సమీప కలెక్టర్",
+        collectorText: "స్థానిక సేకరణదారులతో కనెక్ట్ అవ్వండి.",
+        recycling: "రీసైక్లింగ్",
+        recyclingText: "రీసైకిల్ చేయగల వస్తువులకు మరో జీవితాన్ని ఇవ్వండి.",
+        whatWeCollect: "మేము సేకరించేవి",
+        materialsTitle: "ప్రతి వస్తువుకూ రెండో అవకాశం ఉంది.",
+        materialsDescription: "సాధారణ రీసైకిల్ చేయగల వస్తువులను చూడండి.",
+        paper: "కాగితం",
+        cardboard: "కార్డ్‌బోర్డ్",
+        plastic: "ప్లాస్టిక్",
+        metal: "లోహం",
+        iron: "ఇనుము",
+        otherMetal: "ఇతర లోహం",
+        whyUs: "ఎందుకు ScrapConnect?",
+        whyTitle: "ప్రజల కోసం రూపొందించబడింది. ప్రకృతి నుండి ప్రేరణ పొందింది.",
+        nearbyMatching: "సమీప మ్యాచింగ్",
+        nearbyMatchingText: "అందుబాటులో ఉన్న స్థానిక కలెక్టర్లతో కస్టమర్లను కలుపుతుంది.",
+        flexiblePickups: "సౌకర్యవంతమైన పికప్‌లు",
+        flexiblePickupsText: "వ్యక్తిగత పికప్‌లు లేదా అనుకూలమైన పూల్డ్ ట్రిప్‌లను ఎంచుకోండి.",
+        multipleLanguages: "బహుళ భాషలు",
+        multipleLanguagesText: "మరింత మంది భారతీయ వినియోగదారులకు ప్లాట్‌ఫారమ్‌ను అందుబాటులోకి తెస్తుంది.",
+        lowData: "తక్కువ డేటా వినియోగం",
+        lowDataText: "అనవసర ఇంటర్నెట్ ఖర్చును తగ్గించడానికి రూపొందించబడింది.",
+        customerPanel: "కస్టమర్ ప్యానెల్",
+        customerWelcome: "మీ రీసైకిల్ చేయగల వ్యర్థాలను విలువైనదిగా మార్చుకోండి.",
+        requestDescription: "మీరు ఏమి రీసైకిల్ చేయాలనుకుంటున్నారో మాకు చెప్పండి.",
+        samplePrices: "కిలోకు నమూనా డెమో ధరలు.",
+        priceNote: "ఇవి ప్రదర్శన కోసం ఇచ్చిన నమూనా ధరలు మాత్రమే. తుది ధరలు వస్తువు నాణ్యత మరియు బరువుపై ఆధారపడి ఉంటాయి.",
+        requestTrackerTag: "అభ్యర్థన ట్రాకర్",
+        collectorPanel: "కలెక్టర్ ప్యానెల్",
+        collectorWelcome: "సమీప స్క్రాప్ పికప్ అవకాశాలను కనుగొనండి.",
+        availabilityDescription: "మీరు ఎప్పుడు అందుబాటులో ఉన్నారో సమీప కస్టమర్లకు తెలియజేయండి.",
+        vehicleCapacity: "వాహన సామర్థ్యం",
+        pickupRequests: "పికప్ అభ్యర్థనలు",
+        pickupOpportunities: "పికప్ అవకాశాలు",
+        newRequests: "కొత్త సమీప అభ్యర్థనలు ఇక్కడ కనిపిస్తాయి.",
+        materialSelectAria: "స్క్రాప్ వస్తువు",
+        weightPlaceholder: "బరువు (కిలోలు)",
+        weightAria: "సుమారు బరువు (కిలోలు)",
+        removeMaterialTitle: "వస్తువును తొలగించండి",
+        locationPlaceholder: "మీ ప్రాంతం లేదా కాలనీ నమోదు చేయండి",
+        landmarkPlaceholder: "సమీపంలోని గుర్తును నమోదు చేయండి",
+        baseLabelPlaceholder: "ఉదా. అడాజన్ డిపో",
+        kgUnit: "కిలోలు",
+        estPrefix: "అంచనా",
+        statusPending: "పెండింగ్‌లో ఉంది",
+        statusAccepted: "ఆమోదించబడింది",
+        statusRejected: "తిరస్కరించబడింది",
+        statusCompleted: "పూర్తయింది",
+        statusCancelled: "రద్దు చేయబడింది",
+        tripStatusPlanned: "ప్రణాళికాబద్ధం",
+        tripStatusInProgress: "కొనసాగుతోంది",
+        tripStatusCompleted: "పూర్తయింది",
+        acceptBtn: "ఆమోదించండి",
+        rejectBtn: "తిరస్కరించండి",
+        completeBtn: "పూర్తయినట్లు గుర్తించండి",
+        cancelBtn: "రద్దు చేయండి",
+        nearLabel: "సమీపంలో",
+        requestedAtLabel: "అభ్యర్థించిన సమయం",
+        justNowLabel: "ఇప్పుడే",
+        tripPrefix: "ట్రిప్",
+        stopLabel: "స్టాప్",
+        ofLabel: "లో",
+        stopsUnit: "స్టాప్(లు)",
+        activeLoadLabel: "క్రియాశీల లోడ్",
+        totalLabel: "మొత్తం",
+        availableCountLabel: "అందుబాటులో",
+        loadedCountLabel: "లోడ్ అయింది",
+        selectedCountLabel: "ఎంచుకోబడింది",
+        projectedLoadLabel: "అంచనా లోడ్",
+        projectedCapacityError: "అంచనా లోడ్ ({projected} {kgUnit}) {max} {kgUnit} వాహన సామర్థ్యాన్ని మించి ఉంది.",
+        feedbackOnlineFirstAccept: "పికప్ అభ్యర్థనలను ఆమోదించే ముందు దయచేసి ఆన్‌లైన్‌లోకి వెళ్లండి.",
+        feedbackOutsideRadius: "ఆమోదించలేము: అభ్యర్థన మీ 1 కి.మీ సేవా పరిధి వెలుపల ఉంది.",
+        feedbackCapacityExceededSingle: "ఆమోదించలేము: {reqWeight} {kgUnit} బరువు {max} {kgUnit} వాహన సామర్థ్యాన్ని మించి ఉంది (ప్రస్తుతం {currentLoad} {kgUnit} లోడ్ అయింది).",
+        feedbackAcceptedSingle: "పికప్ ఆమోదించబడింది ({nextLoad} {kgUnit} / {max} {kgUnit} లోడ్ అయింది).",
+        feedbackOnlineFirstTrip: "ప్రణాళికాబద్ధమైన ట్రిప్ సృష్టించే ముందు దయచేసి ఆన్‌లైన్‌లోకి వెళ్లండి.",
+        feedbackTripCancelledUnavailable: "ట్రిప్ సృష్టి రద్దు చేయబడింది: ఎంచుకున్న ఒకటి లేదా అంతకంటే ఎక్కువ అభ్యర్థనలు 1 కి.మీ లోపు ఇకపై పెండింగ్‌లో లేవు. ఏ అభ్యర్థనా ఆమోదించబడలేదు.",
+        feedbackTripCancelledCapacity: "ట్రిప్ సృష్టి రద్దు చేయబడింది: {batchWeight} {kgUnit} బరువు {max} {kgUnit} వాహన సామర్థ్యాన్ని మించి ఉంది (ప్రస్తుతం {currentLoad} {kgUnit} లోడ్ అయింది). ఏ అభ్యర్థనా ఆమోదించబడలేదు.",
+        feedbackTripCreated: "{tripLabel} సృష్టించబడింది — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} లోడ్ అయింది).",
+        feedbackPickupStarted: "ఈ కస్టమర్ కోసం పికప్ ప్రారంభమైంది. ఈ స్టాప్‌కు రద్దు చేయడం ఇప్పుడు లాక్ చేయబడింది.",
+        feedbackReleasedToPending: "పూర్తి కాని అభ్యర్థన తిరిగి పెండింగ్‌కు పంపబడింది.",
+        feedbackTripOrderUpdated: "ట్రిప్ స్టాప్ క్రమం నవీకరించబడింది.",
+        feedbackRequestRejected: "పికప్ అభ్యర్థన తిరస్కరించబడింది.",
+        feedbackRequestCompleted: "పికప్ పూర్తయినట్లు గుర్తించబడింది. వాహన సామర్థ్యం నవీకరించబడింది.",
+        feedbackCollectorOnline: "మీరు ఇప్పుడు ఆన్‌లైన్‌లో ఉన్నారు మరియు పికప్‌లను ఆమోదించడానికి సిద్ధంగా ఉన్నారు.",
+        feedbackCollectorOffline: "మీరు ఇప్పుడు ఆఫ్‌లైన్‌లో ఉన్నారు.",
+        kmUnit: "కి.మీ",
+        serviceBaseUnavailableError: "స్థాన ధృవీకరణ అవసరం: కలెక్టర్ సర్వీస్-బేస్ GPS స్థానం ఇంకా సేవ్ చేయబడనందున మీ 1 కి.మీ అర్హతను ధృవీకరించలేము.",
+        outOfRadiusError: "పికప్ అభ్యర్థన నిరోధించబడింది: మీ GPS స్థానం {distance} {kmUnit} దూరంలో ఉంది, ఇది మా {maxRadius} {kmUnit} సేవా పరిధి వెలుపల ఉంది.",
+        feedbackLocationVerificationRequired: "స్థాన ధృవీకరణ అవసరం: దయచేసి ముందుగా మీ సర్వీస్-బేస్ GPS స్థానాన్ని సేవ్ చేయండి.",
+        feedbackRequestCoordsMissing: "ఆమోదించలేము: 1 కి.మీ ధృవీకరణ కోసం ఈ అభ్యర్థనలో చెల్లుబాటు అయ్యే కస్టమర్ GPS కోఆర్డినేట్లు లేవు."
+    },
+
+    kn: {
+        getStarted: "ಪ್ರಾರಂಭಿಸಿ →",
+        heroTitle: "ನಿಮ್ಮ ಹಳೆಯ ವಸ್ತುಗಳಿಗೆ ಹೊಸ ಜೀವನ ನೀಡಿ.",
+        heroDescription: "ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರೊಂದಿಗೆ ಸಂಪರ್ಕಿಸಿ ಪಿಕಪ್ ಬುಕ್ ಮಾಡಿ.",
+        journeyTitle: "ಹಳೆಯ ವಸ್ತುಗಳಿಂದ ಉತ್ತಮ ನಾಳೆಯ ಕಡೆಗೆ.",
+        customerRole: "ನಾನು ಗ್ರಾಹಕ",
+        collectorRole: "ನಾನು ಸಂಗ್ರಹಕಾರ",
+        customerTitle: "ScrapConnect ಗೆ ಸ್ವಾಗತ!",
+        collectorTitle: "ಸಂಗ್ರಹಕಾರರಿಗೆ ಸ್ವಾಗತ!",
+        schedulePickup: "ಸ್ಕ್ರ್ಯಾಪ್ ಪಿಕಪ್ ಬುಕ್ ಮಾಡಿ",
+        selectMaterial: "ವಸ್ತುವಿನ ಪ್ರಕಾರ ಆಯ್ಕೆಮಾಡಿ",
+        weightLabel: "ಅಂದಾಜು ತೂಕ (ಕೆಜಿ)",
+        locationLabel: "ಪಿಕಪ್ ಸ್ಥಳ",
+        landmarkLabel: "ಹತ್ತಿರದ ಗುರುತು",
+        submitRequest: "ಪಿಕಪ್ ವಿನಂತಿ ಕಳುಹಿಸಿ →",
+        scrapPrices: "ಇಂದಿನ ಅಂದಾಜು ಬೆಲೆಗಳು",
+        availability: "ನನ್ನ ಲಭ್ಯತೆ",
+        goOnline: "ಆನ್‌ಲೈನ್‌ಗೆ ಹೋಗಿ",
+        goOffline: "ಆಫ್‌ಲೈನ್‌ಗೆ ಹೋಗಿ",
+        nearbyRequests: "ಹತ್ತಿರದ ವಿನಂತಿಗಳು",
+        noRequests: "ಇನ್ನೂ ಯಾವುದೇ ಪಿಕಪ್ ವಿನಂತಿಗಳಿಲ್ಲ",
+        backHome: "← ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ",
+        success: "ನಿಮ್ಮ ಪಿಕಪ್ ವಿನಂತಿಯನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಕಳುಹಿಸಲಾಗಿದೆ!",
+        error: "ದಯವಿಟ್ಟು ಎಲ್ಲಾ ವಿವರಗಳನ್ನು ಸರಿಯಾಗಿ ಭರ್ತಿ ಮಾಡಿ.",
+        payoutPreviewLabel: "ಅಂದಾಜು ಮೊತ್ತ",
+        payoutPrompt: "ಅಂದಾಜು ನೋಡಲು ವಸ್ತುವಿನ ಪ್ರಕಾರ ಮತ್ತು ತೂಕವನ್ನು ನಮೂದಿಸಿ.",
+        payoutDisclaimer: "ಇದು ಕೇವಲ ಅಂದಾಜು ಮಾತ್ರ. ಅಂತಿಮ ಮೊತ್ತವು ನಿಜವಾದ ತೂಕ ಮತ್ತು ಗುಣಮಟ್ಟವನ್ನು ಅವಲಂಬಿಸಿರುತ್ತದೆ.",
+        payoutCapacityNote: "ಸೂಚನೆ: ಇದು ಒಂದು ಟ್ರಿಪ್‌ನ 40 ಕೆಜಿ ಸಾಮರ್ಥ್ಯವನ್ನು ಮೀರಿದೆ.",
+        duplicateError: "ಈ ಪಿಕಪ್ ವಿನಂತಿ ಈಗಾಗಲೇ ಬಾಕಿ ಇದೆ.",
+        cancelSuccess: "ಪಿಕಪ್ ವಿನಂತಿಯನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.",
+        yourRequests: "ನನ್ನ ಪಿಕಪ್ ವಿನಂತಿಗಳು",
+        customerNoRequests: "ನೀವು ಸಲ್ಲಿಸಿದ ಪಿಕಪ್ ವಿನಂತಿಗಳು ಮತ್ತು ಸ್ಥಿತಿ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.",
+        estimateSubjectNote: "ತೂಕ ಮತ್ತು ಗುಣಮಟ್ಟಕ್ಕೆ ಒಳಪಟ್ಟಿದೆ",
+        statusHintPending: "ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರ ಒಪ್ಪಿಗೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ.",
+        statusHintAccepted: "ಸಂಗ್ರಹಕಾರರು ಒಪ್ಪಿದ್ದಾರೆ — ಪಿಕಪ್ ನಿಗದಿಯಾಗಿದೆ.",
+        statusHintCompleted: "ಪಿಕಪ್ ಪೂರ್ಣಗೊಂಡಿದೆ.",
+        statusHintRejected: "ಸಂಗ್ರಹಕಾರರು ನಿರಾಕರಿಸಿದ್ದಾರೆ. ನೀವು ಹೊಸ ವಿನಂತಿಯನ್ನು ಕಳುಹಿಸಬಹುದು.",
+        statusHintCancelled: "ನೀವು ರದ್ದುಗೊಳಿಸಿದ್ದೀರಿ.",
+        selectMaterialsLabel: "ಸ್ಕ್ರ್ಯಾಪ್ ವಸ್ತುಗಳು ಮತ್ತು ಅಂದಾಜು ತೂಕ",
+        chooseMaterial: "ವಸ್ತುವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+        addMaterialBtn: "+ ಮತ್ತೊಂದು ವಸ್ತುವನ್ನು ಸೇರಿಸಿ",
+        totalWeightLabel: "ಒಟ್ಟು ತೂಕ",
+        mixedScrapLabel: "ಮಿಶ್ರ ಸ್ಕ್ರ್ಯಾಪ್",
+        selectForPool: "ಟ್ರಿಪ್‌ಗಾಗಿ ಆಯ್ಕೆಮಾಡಿ",
+        acceptPooledBtn: "ಯೋಜಿತ ಟ್ರಿಪ್ ರಚಿಸಿ",
+        clearSelectionBtn: "ತೆರವುಗೊಳಿಸಿ",
+        pooledBatchNote: "ಯೋಜಿತ ಟ್ರಿಪ್ ರಚಿಸುವುದರಿಂದ ಆಯ್ದ ವಿನಂತಿಗಳು ಸ್ಟಾಪ್ ಕ್ರಮದಲ್ಲಿ ಒಟ್ಟಿಗೆ ಸ್ವೀಕೃತವಾಗುತ್ತವೆ (ರೂಟ್ ಮ್ಯಾಪಿಂಗ್/ETA ಬಾಕಿ ಇದೆ).",
+        plannedTripsTag: "ಯೋಜಿತ ಟ್ರಿಪ್‌ಗಳು",
+        plannedTripsTitle: "ನನ್ನ ಯೋಜಿತ ಪಿಕಪ್ ಟ್ರಿಪ್‌ಗಳು",
+        noPlannedTrips: "ಇನ್ನೂ ಯಾವುದೇ ಯೋಜಿತ ಟ್ರಿಪ್ ಇಲ್ಲ. ಟ್ರಿಪ್ ರಚಿಸಲು ಕೆಳಗಿನ ಬಾಕಿ ವಿನಂತಿಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+        startPickupBtn: "ಈ ಪಿಕಪ್ ಪ್ರಾರಂಭಿಸಿ",
+        releaseBtn: "ಬಾಕಿಗೆ ಹಿಂತಿರುಗಿಸಿ",
+        etaPendingNote: "ETA: ರೂಟ್ ಮ್ಯಾಪಿಂಗ್ ಬಾಕಿ ಇದೆ",
+        pickupStartedLabel: "ಪಿಕಪ್ ಪ್ರಾರಂಭವಾಗಿದೆ",
+        cutoffBlockedMsg: "ಈ ಪಿಕಪ್ ಈಗಾಗಲೇ ಪ್ರಾರಂಭವಾಗಿದೆ ಮತ್ತು ಇನ್ನು ರದ್ದುಗೊಳಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+        cancelAcceptedHint: "ಪಿಕಪ್ ಪ್ರಾರಂಭವಾಗುವವರೆಗೆ ನೀವು ರದ್ದುಗೊಳಿಸಬಹುದು.",
+        moveUpLabel: "ಮೇಲೆ ಸರಿಸಿ",
+        moveDownLabel: "ಕೆಳಗೆ ಸರಿಸಿ",
+        pickupCoordsLabel: "ಪಿಕಪ್ GPS ಸ್ಥಳ (1 ಕಿಮೀ ವ್ಯಾಪ್ತಿಯ ಹೊಂದಾಣಿಕೆಗಾಗಿ)",
+        useGpsBtn: "📍 ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಬಳಸಿ (GPS)",
+        invalidCoordsError: "1 ಕಿಮೀ ಒಳಗಿನ ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರು ನಿಮ್ಮ ವಿನಂತಿಯನ್ನು ನೋಡುವಂತೆ ಕಳುಹಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು 'ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಬಳಸಿ (GPS)' ಟ್ಯಾಪ್ ಮಾಡಿ.",
+        gpsLocating: "ನಿಮ್ಮ ಪ್ರಸ್ತುತ GPS ಸ್ಥಳವನ್ನು ಪಡೆಯಲಾಗುತ್ತಿದೆ...",
+        gpsSuccess: "ಪ್ರಸ್ತುತ GPS ಸ್ಥಳವನ್ನು ಪಡೆಯಲಾಗಿದೆ.",
+        gpsDenied: "ಸ್ಥಳ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಸ್ಥಳ ಅನುಮತಿಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ 'ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಬಳಸಿ (GPS)' ಟ್ಯಾಪ್ ಮಾಡಿ.",
+        gpsUnavailable: "ನಿಮ್ಮ ಪ್ರಸ್ತುತ GPS ಸ್ಥಳವನ್ನು ಪಡೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಸಾಧನದ ಸ್ಥಳ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        gpsUnsupported: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ GPS ಸ್ಥಳ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. 1 ಕಿಮೀ ಹೊಂದಾಣಿಕೆಗೆ ಬ್ರೌಸರ್ ಸ್ಥಳ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ.",
+        serviceBaseTitle: "ಸೇವಾ-ಆಧಾರ ಸ್ಥಳ",
+        serviceBaseSubtitle: "1 ಕಿಮೀ ವ್ಯಾಪ್ತಿಯಲ್ಲಿ ಗ್ರಾಹಕರ ವಿನಂತಿಗಳನ್ನು ನೋಡಲು ಸ್ಥಿರ ಆಧಾರ ಸ್ಥಳವನ್ನು ಹೊಂದಿಸಿ.",
+        baseLabelInput: "ಆಧಾರ ಪ್ರದೇಶ / ಸ್ಥಳದ ಹೆಸರು",
+        saveBaseBtn: "ಆಧಾರ ಸ್ಥಳ ಉಳಿಸಿ",
+        editBaseBtn: "ಆಧಾರ ಸ್ಥಳ ಬದಲಾಯಿಸಿ",
+        cancelBaseEditBtn: "ರದ್ದುಗೊಳಿಸಿ",
+        baseNotSetShort: "ಹೊಂದಿಸಲಾಗಿಲ್ಲ",
+        radiusMatchingNote: "1 ಕಿಮೀ ಹ್ಯಾವರ್‌ಸೈನ್ ವ್ಯಾಪ್ತಿ ಹೊಂದಾಣಿಕೆ",
+        baseRequiredMessage: "ನನ್ನ ಸೇವಾ-ಆಧಾರ ಸ್ಥಳವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+        baseSavedMessage: "ಸೇವಾ-ಆಧಾರ ಸ್ಥಳ ಉಳಿಸಲಾಗಿದೆ. 1 ಕಿಮೀ ಒಳಗಿನ ಹತ್ತಿರದ ವಿನಂತಿಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.",
+        baseInvalidMessage: "ದಯವಿಟ್ಟು ಆಧಾರ ಸ್ಥಳದ ಹೆಸರನ್ನು ನಮೂದಿಸಿ ಮತ್ತು ಮೊದಲು 'ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಬಳಸಿ (GPS)' ಟ್ಯಾಪ್ ಮಾಡಿ.",
+        kmAwayLabel: "ಕಿಮೀ ದೂರದಲ್ಲಿ",
+        noNearbyWithinRadius: "ನಿಮ್ಮ ಉಳಿಸಿದ ಸೇವಾ-ಆಧಾರ ಸ್ಥಳದ 1 ಕಿಮೀ ಒಳಗೆ ಯಾವುದೇ ಪಿಕಪ್ ವಿನಂತಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ.",
+        heroTitleLead: "ನಿಮ್ಮ ಹಳೆಯ ವಸ್ತುಗಳಿಗೆ",
+        heroTitleAccent: "ಹೊಸ ಜೀವನ ನೀಡಿ.",
+        tag: "♻ ಸ್ಮಾರ್ಟ್ ರೀಸೈಕ್ಲಿಂಗ್ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್",
+        heroNote: "🌱 ಸರಳ. ಸ್ಮಾರ್ಟ್. ಸುಸ್ಥಿರ.",
+        pageTitle: "ScrapConnect | ಸ್ಮಾರ್ಟ್ ಸ್ಕ್ರ್ಯಾಪ್ ಸಂಗ್ರಹಣೆ",
+        footerText: "© 2026 ScrapConnect | ಮರುಬಳಕೆಯನ್ನು ಸುಲಭಗೊಳಿಸುವುದು 🌱",
+        heroCardTag: "ಸ್ಮಾರ್ಟ್ ಪಿಕಪ್",
+        heroCardTitle: "ಪಿಕಪ್ ಈಗ ಸುಲಭ",
+        heroCardLive: "● ಲೈವ್",
+        heroCardPickupTag: "ನಿಮ್ಮ ಪಿಕಪ್",
+        heroCardScrapDesc: "ಮಿಶ್ರ ಮರುಬಳಕೆ ಸ್ಕ್ರ್ಯಾಪ್",
+        heroCardWeight: "15 ಕೆಜಿ",
+        heroCardCollector: "ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರ",
+        heroCardReady: "ಪಿಕಪ್‌ಗೆ ಸಿದ್ಧ",
+        heroCardFooter: "ಸ್ವಚ್ಛ ನೆರೆಹೊರೆ ಇಲ್ಲಿಂದ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ.",
+        ourProcess: "ನಮ್ಮ ಪ್ರಕ್ರಿಯೆ",
+        journeyDescription: "ಜವಾಬ್ದಾರಿಯುತ ಮರುಬಳಕೆಯತ್ತ ಸರಳ ಪ್ರಯಾಣ.",
+        doorstep: "ನಿಮ್ಮ ಮನೆ ಬಾಗಿಲು",
+        doorstepText: "ನಿಮ್ಮ ಸ್ಕ್ರ್ಯಾಪ್ ಪಿಕಪ್ ವಿನಂತಿಯನ್ನು ಸಲ್ಲಿಸಿ.",
+        nearbyCollector: "ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರ",
+        collectorText: "ಸ್ಥಳೀಯ ಸಂಗ್ರಹಕಾರರೊಂದಿಗೆ ಸಂಪರ್ಕ ಸಾಧಿಸಿ.",
+        recycling: "ಮರುಬಳಕೆ",
+        recyclingText: "ಮರುಬಳಕೆ ಮಾಡಬಹುದಾದ ವಸ್ತುಗಳಿಗೆ ಹೊಸ ಜೀವನ ನೀಡಿ.",
+        whatWeCollect: "ನಾವು ಸಂಗ್ರಹಿಸುವ ವಸ್ತುಗಳು",
+        materialsTitle: "ಪ್ರತಿ ವಸ್ತುವಿಗೂ ಎರಡನೇ ಅವಕಾಶವಿದೆ.",
+        materialsDescription: "ಸಾಮಾನ್ಯ ಮರುಬಳಕೆ ಮಾಡಬಹುದಾದ ವಸ್ತುಗಳನ್ನು ನೋಡಿ.",
+        paper: "ಕಾಗದ",
+        cardboard: "ಕಾರ್ಡ್‌ಬೋರ್ಡ್",
+        plastic: "ಪ್ಲಾಸ್ಟಿಕ್",
+        metal: "ಲೋಹ",
+        iron: "ಕಬ್ಬಿಣ",
+        otherMetal: "ಇತರೆ ಲೋಹ",
+        whyUs: "ಏಕೆ ScrapConnect?",
+        whyTitle: "ಜನರಿಗಾಗಿ ವಿನ್ಯಾಸಗೊಳಿಸಲಾಗಿದೆ. ಪ್ರಕೃತಿಯಿಂದ ಪ್ರೇರಿತವಾಗಿದೆ.",
+        nearbyMatching: "ಹತ್ತಿರದ ಹೊಂದಾಣಿಕೆ",
+        nearbyMatchingText: "ಲಭ್ಯವಿರುವ ಸ್ಥಳೀಯ ಸಂಗ್ರಹಕಾರರೊಂದಿಗೆ ಗ್ರಾಹಕರನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+        flexiblePickups: "ಹೊಂದಿಕೊಳ್ಳುವ ಪಿಕಪ್‌ಗಳು",
+        flexiblePickupsText: "ವೈಯಕ್ತಿಕ ಪಿಕಪ್‌ಗಳು ಅಥವಾ ಸೂಕ್ತವಾದ ಪೂಲ್ಡ್ ಟ್ರಿಪ್‌ಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+        multipleLanguages: "ಬಹು ಭಾಷೆಗಳು",
+        multipleLanguagesText: "ಹೆಚ್ಚಿನ ಭಾರತೀಯ ಬಳಕೆದಾರರಿಗೆ ವೇದಿಕೆಯನ್ನು ಸುಲಭವಾಗಿಸುತ್ತದೆ.",
+        lowData: "ಕಡಿಮೆ ಡೇಟಾ ಬಳಕೆ",
+        lowDataText: "ಅನಗತ್ಯ ಇಂಟರ್ನೆಟ್ ಬಳಕೆಯನ್ನು ಕಡಿಮೆ ಮಾಡಲು ವಿನ್ಯಾಸಗೊಳಿಸಲಾಗಿದೆ.",
+        customerPanel: "ಗ್ರಾಹಕರ ಪ್ಯಾನೆಲ್",
+        customerWelcome: "ನಿಮ್ಮ ಮರುಬಳಕೆ ಮಾಡಬಹುದಾದ ತ್ಯಾಜ್ಯವನ್ನು ಮೌಲ್ಯಯುತವಾಗಿ ಪರಿವರ್ತಿಸಿ.",
+        requestDescription: "ನೀವು ಏನನ್ನು ಮರುಬಳಕೆ ಮಾಡಲು ಬಯಸುತ್ತೀರಿ ಎಂದು ತಿಳಿಸಿ.",
+        samplePrices: "ಪ್ರತಿ ಕೆಜಿಗೆ ಮಾದರಿ ಡೆಮೊ ಬೆಲೆಗಳು.",
+        priceNote: "ಇವು ಪ್ರದರ್ಶನಕ್ಕಾಗಿರುವ ಮಾದರಿ ಬೆಲೆಗಳಾಗಿವೆ. ಅಂತಿಮ ಬೆಲೆಗಳು ವಸ್ತುವಿನ ಗುಣಮಟ್ಟ ಮತ್ತು ತೂಕವನ್ನು ಅವಲಂಬಿಸಿರುತ್ತವೆ.",
+        requestTrackerTag: "ವಿನಂತಿ ಟ್ರ್ಯಾಕರ್",
+        collectorPanel: "ಸಂಗ್ರಹಕಾರರ ಪ್ಯಾನೆಲ್",
+        collectorWelcome: "ಹತ್ತಿರದ ಸ್ಕ್ರ್ಯಾಪ್ ಪಿಕಪ್ ಅವಕಾಶಗಳನ್ನು ಹುಡುಕಿ.",
+        availabilityDescription: "ನೀವು ಯಾವಾಗ ಲಭ್ಯವಿರುತ್ತೀರಿ ಎಂದು ಹತ್ತಿರದ ಗ್ರಾಹಕರಿಗೆ ತಿಳಿಸಿ.",
+        vehicleCapacity: "ವಾಹನ ಸಾಮರ್ಥ್ಯ",
+        pickupRequests: "ಪಿಕಪ್ ವಿನಂತಿಗಳು",
+        pickupOpportunities: "ಪಿಕಪ್ ಅವಕಾಶಗಳು",
+        newRequests: "ಹೊಸ ಹತ್ತಿರದ ವಿನಂತಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.",
+        materialSelectAria: "ಸ್ಕ್ರ್ಯಾಪ್ ವಸ್ತು",
+        weightPlaceholder: "ತೂಕ (ಕೆಜಿ)",
+        weightAria: "ಅಂದಾಜು ತೂಕ (ಕೆಜಿ)",
+        removeMaterialTitle: "ವಸ್ತು ತೆಗೆದುಹಾಕಿ",
+        locationPlaceholder: "ನಿಮ್ಮ ಪ್ರದೇಶ ಅಥವಾ ಬಡಾವಣೆಯನ್ನು ನಮೂದಿಸಿ",
+        landmarkPlaceholder: "ಹತ್ತಿರದ ಗುರುತನ್ನು ನಮೂದಿಸಿ",
+        baseLabelPlaceholder: "ಉದಾ. ಅಡಾಜನ್ ಡಿಪೋ",
+        kgUnit: "ಕೆಜಿ",
+        estPrefix: "ಅಂದಾಜು",
+        statusPending: "ಬಾಕಿ ಇದೆ",
+        statusAccepted: "ಸ್ವೀಕೃತ",
+        statusRejected: "ನಿರಾಕರಿಸಲಾಗಿದೆ",
+        statusCompleted: "ಪೂರ್ಣಗೊಂಡಿದೆ",
+        statusCancelled: "ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ",
+        tripStatusPlanned: "ಯೋಜಿತ",
+        tripStatusInProgress: "ಪ್ರಗತಿಯಲ್ಲಿದೆ",
+        tripStatusCompleted: "ಪೂರ್ಣಗೊಂಡಿದೆ",
+        acceptBtn: "ಸ್ವೀಕರಿಸಿ",
+        rejectBtn: "ನಿರಾಕರಿಸಿ",
+        completeBtn: "ಪೂರ್ಣಗೊಂಡಿದೆ ಎಂದು ಗುರುತಿಸಿ",
+        cancelBtn: "ರದ್ದುಗೊಳಿಸಿ",
+        nearLabel: "ಹತ್ತಿರ",
+        requestedAtLabel: "ವಿನಂತಿಸಿದ ಸಮಯ",
+        justNowLabel: "ಈಗಷ್ಟೇ",
+        tripPrefix: "ಟ್ರಿಪ್",
+        stopLabel: "ಸ್ಟಾಪ್",
+        ofLabel: "ರಲ್ಲಿ",
+        stopsUnit: "ಸ್ಟಾಪ್(ಗಳು)",
+        activeLoadLabel: "ಸಕ್ರಿಯ ಲೋಡ್",
+        totalLabel: "ಒಟ್ಟು",
+        availableCountLabel: "ಲಭ್ಯ",
+        loadedCountLabel: "ಲೋಡ್ ಆಗಿದೆ",
+        selectedCountLabel: "ಆಯ್ಕೆಮಾಡಲಾಗಿದೆ",
+        projectedLoadLabel: "ಅಂದಾಜು ಲೋಡ್",
+        projectedCapacityError: "ಅಂದಾಜು ಲೋಡ್ ({projected} {kgUnit}) {max} {kgUnit} ವಾಹನ ಸಾಮರ್ಥ್ಯವನ್ನು ಮೀರಿದೆ.",
+        feedbackOnlineFirstAccept: "ಪಿಕಪ್ ವಿನಂತಿಗಳನ್ನು ಸ್ವೀಕರಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಆನ್‌ಲೈನ್‌ಗೆ ಹೋಗಿ.",
+        feedbackOutsideRadius: "ಸ್ವೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: ವಿನಂತಿಯು ನಿಮ್ಮ 1 ಕಿಮೀ ಸೇವಾ ವ್ಯಾಪ್ತಿಯ ಹೊರಗಿದೆ.",
+        feedbackCapacityExceededSingle: "ಸ್ವೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: {reqWeight} {kgUnit} ತೂಕವು {max} {kgUnit} ವಾಹನ ಸಾಮರ್ಥ್ಯವನ್ನು ಮೀರಿದೆ (ಪ್ರಸ್ತುತ {currentLoad} {kgUnit} ಲೋಡ್ ಆಗಿದೆ).",
+        feedbackAcceptedSingle: "ಪಿಕಪ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ ({nextLoad} {kgUnit} / {max} {kgUnit} ಲೋಡ್ ಆಗಿದೆ).",
+        feedbackOnlineFirstTrip: "ಯೋಜಿತ ಟ್ರಿಪ್ ರಚಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಆನ್‌ಲೈನ್‌ಗೆ ಹೋಗಿ.",
+        feedbackTripCancelledUnavailable: "ಟ್ರಿಪ್ ರಚನೆ ರದ್ದಾಗಿದೆ: ಆಯ್ಕೆಮಾಡಿದ ಒಂದು ಅಥವಾ ಹೆಚ್ಚು ವಿನಂತಿಗಳು 1 ಕಿಮೀ ಒಳಗೆ ಇನ್ನು ಬಾಕಿ ಉಳಿದಿಲ್ಲ. ಯಾವುದೇ ವಿನಂತಿಗಳನ್ನು ಸ್ವೀಕರಿಸಲಾಗಿಲ್ಲ.",
+        feedbackTripCancelledCapacity: "ಟ್ರಿಪ್ ರಚನೆ ರದ್ದಾಗಿದೆ: {batchWeight} {kgUnit} ತೂಕವು {max} {kgUnit} ವಾಹನ ಸಾಮರ್ಥ್ಯವನ್ನು ಮೀರಿದೆ (ಪ್ರಸ್ತುತ {currentLoad} {kgUnit} ಲೋಡ್ ಆಗಿದೆ). ಯಾವುದೇ ವಿನಂತಿಗಳನ್ನು ಸ್ವೀಕರಿಸಲಾಗಿಲ್ಲ.",
+        feedbackTripCreated: "{tripLabel} ರಚಿಸಲಾಗಿದೆ — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} ಲೋಡ್ ಆಗಿದೆ).",
+        feedbackPickupStarted: "ಈ ಗ್ರಾಹಕರಿಗೆ ಪಿಕಪ್ ಪ್ರಾರಂಭವಾಗಿದೆ. ಈ ಸ್ಟಾಪ್‌ಗೆ ರದ್ದುಗೊಳಿಸುವಿಕೆ ಈಗ ಲಾಕ್ ಆಗಿದೆ.",
+        feedbackReleasedToPending: "ಪೂರ್ಣಗೊಳ್ಳದ ವಿನಂತಿಯನ್ನು ಮತ್ತೆ ಬಾಕಿಗೆ ಬಿಡುಗಡೆ ಮಾಡಲಾಗಿದೆ.",
+        feedbackTripOrderUpdated: "ಟ್ರಿಪ್ ಸ್ಟಾಪ್ ಕ್ರಮವನ್ನು ನವೀಕರಿಸಲಾಗಿದೆ.",
+        feedbackRequestRejected: "ಪಿಕಪ್ ವಿನಂತಿಯನ್ನು ನಿರಾಕರಿಸಲಾಗಿದೆ.",
+        feedbackRequestCompleted: "ಪಿಕಪ್ ಪೂರ್ಣಗೊಂಡಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ. ವಾಹನ ಸಾಮರ್ಥ್ಯವನ್ನು ನವೀಕರಿಸಲಾಗಿದೆ.",
+        feedbackCollectorOnline: "ನೀವು ಈಗ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಿ ಮತ್ತು ಪಿಕಪ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸಲು ಸಿದ್ಧರಿದ್ದೀರಿ.",
+        feedbackCollectorOffline: "ನೀವು ಈಗ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಿ.",
+        kmUnit: "ಕಿಮೀ",
+        serviceBaseUnavailableError: "ಸ್ಥಳ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ: ಸಂಗ್ರಹಕಾರರ ಸೇವಾ-ಆಧಾರ GPS ಸ್ಥಳವನ್ನು ಇನ್ನೂ ಉಳಿಸದ ಕಾರಣ ನಿಮ್ಮ 1 ಕಿಮೀ ಅರ್ಹತೆಯನ್ನು ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+        outOfRadiusError: "ಪಿಕಪ್ ವಿನಂತಿ ತಡೆಹಿಡಿಯಲಾಗಿದೆ: ನಿಮ್ಮ GPS ಸ್ಥಳ {distance} {kmUnit} ದೂರದಲ್ಲಿದೆ, ಇದು ನಮ್ಮ {maxRadius} {kmUnit} ಸೇವಾ ವ್ಯಾಪ್ತಿಯ ಹೊರಗಿದೆ.",
+        feedbackLocationVerificationRequired: "ಸ್ಥಳ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ: ದಯವಿಟ್ಟು ಮೊದಲು ನಿಮ್ಮ ಸೇವಾ-ಆಧಾರ GPS ಸ್ಥಳವನ್ನು ಉಳಿಸಿ.",
+        feedbackRequestCoordsMissing: "ಸ್ವೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: 1 ಕಿಮೀ ಪರಿಶೀಲನೆಗಾಗಿ ಈ ವಿನಂತಿಯಲ್ಲಿ ಮಾನ್ಯ ಗ್ರಾಹಕರ GPS ನಿರ್ದೇಶಾಂಕಗಳಿಲ್ಲ."
+    },
+
+    ml: {
+        getStarted: "ആരംഭിക്കുക →",
+        heroTitle: "നിങ്ങളുടെ പഴയ വസ്തുക്കൾക്ക് പുതിയ ജീവിതം നൽകൂ.",
+        heroDescription: "അടുത്തുള്ള ശേഖരിക്കുന്നവരുമായി ബന്ധപ്പെടുകയും പിക്കപ്പ് ബുക്ക് ചെയ്യുകയും ചെയ്യുക.",
+        journeyTitle: "പഴയ വസ്തുക്കളിൽ നിന്ന് നല്ല നാളെയിലേക്ക്.",
+        customerRole: "ഞാൻ ഉപഭോക്താവാണ്",
+        collectorRole: "ഞാൻ ശേഖരിക്കുന്നയാളാണ്",
+        customerTitle: "ScrapConnect-ലേക്ക് സ്വാഗതം!",
+        collectorTitle: "ശേഖരിക്കുന്നയാൾക്ക് സ്വാഗതം!",
+        schedulePickup: "സ്ക്രാപ്പ് പിക്കപ്പ് ബുക്ക് ചെയ്യുക",
+        selectMaterial: "വസ്തുവിന്റെ തരം തിരഞ്ഞെടുക്കുക",
+        weightLabel: "ഏകദേശ ഭാരം (കിലോ)",
+        locationLabel: "പിക്കപ്പ് സ്ഥലം",
+        landmarkLabel: "സമീപത്തെ അടയാളം",
+        submitRequest: "പിക്കപ്പ് അഭ്യർത്ഥന അയയ്ക്കുക →",
+        scrapPrices: "ഇന്നത്തെ ഏകദേശ സ്ക്രാപ്പ് വിലകൾ",
+        availability: "എന്റെ ലഭ്യത",
+        goOnline: "ഓൺലൈനാകുക",
+        goOffline: "ഓഫ്‌ലൈനാകുക",
+        nearbyRequests: "സമീപത്തുള്ള അഭ്യർത്ഥനകൾ",
+        noRequests: "പിക്കപ്പ് അഭ്യർത്ഥനകളൊന്നുമില്ല",
+        backHome: "← ഹോമിലേക്ക് മടങ്ങുക",
+        success: "നിങ്ങളുടെ പിക്കപ്പ് അഭ്യർത്ഥന വിജയകരമായി അയച്ചു!",
+        error: "ദയവായി എല്ലാ വിവരങ്ങളും ശരിയായി പൂരിപ്പിക്കുക.",
+        payoutPreviewLabel: "ഏകദേശ തുക",
+        payoutPrompt: "ഏകദേശ തുക കാണാൻ വസ്തുവും ഭാരവും നൽകുക.",
+        payoutDisclaimer: "ഇത് ഒരു ഏകദേശ കണക്ക് മാത്രമാണ്. അന്തിമ തുക യഥാർത്ഥ തൂക്കത്തെയും ഗുണനിലവാരത്തെയും ആശ്രയിച്ചിരിക്കും.",
+        payoutCapacityNote: "കുറിപ്പ്: ഇത് ഒരു ട്രിപ്പിന്റെ 40 കിലോ പരിധി കവിയുന്നു.",
+        duplicateError: "ഈ പിക്കപ്പ് അഭ്യർത്ഥന ഇതിനകം തീർപ്പുകൽപ്പിക്കാത്തതാണ്.",
+        cancelSuccess: "പിക്കപ്പ് അഭ്യർത്ഥന റദ്ദാക്കി.",
+        yourRequests: "എന്റെ പിക്കപ്പ് അഭ്യർത്ഥനകൾ",
+        customerNoRequests: "നിങ്ങൾ അയച്ച പിക്കപ്പ് അഭ്യർത്ഥനകളും അവയുടെ നിലയും ഇവിടെ കാണാം.",
+        estimateSubjectNote: "തൂക്കവും ഗുണനിലവാരവും അനുസരിച്ച്",
+        statusHintPending: "അടുത്തുള്ള ശേഖരിക്കുന്നയാളുടെ സ്വീകരണത്തിനായി കാത്തിരിക്കുന്നു.",
+        statusHintAccepted: "ശേഖരിക്കുന്നയാൾ സ്വീകരിച്ചു — പിക്കപ്പ് നിശ്ചയിച്ചു.",
+        statusHintCompleted: "പിക്കപ്പ് പൂർത്തിയായി.",
+        statusHintRejected: "ശേഖരിക്കുന്നയാൾ നിരസിച്ചു. നിങ്ങൾക്ക് പുതിയ അഭ്യർത്ഥന അയയ്ക്കാം.",
+        statusHintCancelled: "നിങ്ങൾ റദ്ദാക്കി.",
+        selectMaterialsLabel: "സ്ക്രാപ്പ് വസ്തുക്കളും ഏകദേശ ഭാരവും",
+        chooseMaterial: "വസ്തു തിരഞ്ഞെടുക്കുക",
+        addMaterialBtn: "+ മറ്റൊരു വസ്തു ചേർക്കുക",
+        totalWeightLabel: "ആകെ ഭാരം",
+        mixedScrapLabel: "മിക്സഡ് സ്ക്രാപ്പ്",
+        selectForPool: "ട്രിപ്പിനായി തിരഞ്ഞെടുക്കുക",
+        acceptPooledBtn: "പ്ലാൻഡ് ട്രിപ്പ് സൃഷ്ടിക്കുക",
+        clearSelectionBtn: "മായ്ക്കുക",
+        pooledBatchNote: "പ്ലാൻഡ് ട്രിപ്പ് സൃഷ്ടിക്കുന്നത് തിരഞ്ഞെടുത്ത അഭ്യർത്ഥനകളെ സ്റ്റോപ്പ് ക്രമത്തിൽ ഒരുമിച്ച് സ്വീകരിക്കും (റൂട്ട് മാപ്പിംഗ്/ETA ബാക്കിയാണ്).",
+        plannedTripsTag: "പ്ലാൻഡ് ട്രിപ്പുകൾ",
+        plannedTripsTitle: "എന്റെ പ്ലാൻഡ് പിക്കപ്പ് ട്രിപ്പുകൾ",
+        noPlannedTrips: "ഇതുവരെ പ്ലാൻഡ് ട്രിപ്പുകളൊന്നുമില്ല. ട്രിപ്പ് സൃഷ്ടിക്കാൻ താഴെയുള്ള തീർപ്പുകൽപ്പിക്കാത്ത അഭ്യർത്ഥനകൾ തിരഞ്ഞെടുക്കുക.",
+        startPickupBtn: "ഈ പിക്കപ്പ് ആരംഭിക്കുക",
+        releaseBtn: "പെൻഡിംഗിലേക്ക് തിരികെ അയയ്ക്കുക",
+        etaPendingNote: "ETA: റൂട്ട് മാപ്പിംഗ് ബാക്കിയാണ്",
+        pickupStartedLabel: "പിക്കപ്പ് ആരംഭിച്ചു",
+        cutoffBlockedMsg: "ഈ പിക്കപ്പ് ഇതിനകം ആരംഭിച്ചതിനാൽ ഇനി റദ്ദാക്കാനാകില്ല.",
+        cancelAcceptedHint: "പിക്കപ്പ് ആരംഭിക്കുന്നത് വരെ നിങ്ങൾക്ക് റദ്ദാക്കാം.",
+        moveUpLabel: "മുകളിലേക്ക് നീക്കുക",
+        moveDownLabel: "താഴേക്ക് നീക്കുക",
+        pickupCoordsLabel: "പിക്കപ്പ് GPS സ്ഥലം (1 കി.മീ ചുറ്റളവ് പൊരുത്തത്തിന്)",
+        useGpsBtn: "📍 നിലവിലെ സ്ഥലം ഉപയോഗിക്കുക (GPS)",
+        invalidCoordsError: "1 കി.മീ ചുറ്റളവിലുള്ള ശേഖരിക്കുന്നവർക്ക് നിങ്ങളുടെ അഭ്യർത്ഥന കാണുന്നതിന് അയയ്ക്കുന്നതിന് മുമ്പ് ദയവായി 'നിലവിലെ സ്ഥലം ഉപയോഗിക്കുക (GPS)' ടാപ്പ് ചെയ്യുക.",
+        gpsLocating: "നിങ്ങളുടെ നിലവിലെ GPS സ്ഥാനം കണ്ടെത്തുന്നു...",
+        gpsSuccess: "നിലവിലെ GPS സ്ഥാനം ലഭിച്ചു.",
+        gpsDenied: "ലൊക്കേഷൻ അനുമതി നിരസിച്ചു. ദയവായി ബ്രൗസറിൽ ലൊക്കേഷൻ അനുമതി നൽകി 'നിലവിലെ സ്ഥലം ഉപയോഗിക്കുക (GPS)' ടാപ്പ് ചെയ്യുക.",
+        gpsUnavailable: "നിങ്ങളുടെ നിലവിലെ GPS സ്ഥാനം ലഭ്യമായില്ല. ദയവായി ഉപകരണത്തിന്റെ ലൊക്കേഷൻ ക്രമീകരണങ്ങൾ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.",
+        gpsUnsupported: "ഈ ബ്രൗസറിൽ GPS സ്ഥലം പിന്തുണയ്ക്കുന്നില്ല. 1 കി.മീ പൊരുത്തപ്പെടുത്തലിന് ബ്രൗസർ ലൊക്കേഷൻ അനുമതി ആവശ്യമാണ്.",
+        serviceBaseTitle: "സർവീസ്-ബേസ് സ്ഥലം",
+        serviceBaseSubtitle: "1 കി.മീ ചുറ്റളവിലുള്ള ഉപഭോക്തൃ അഭ്യർത്ഥനകൾ കാണുന്നതിന് ഒരു സ്ഥിര ബേസ് സ്ഥലം സജ്ജമാക്കുക.",
+        baseLabelInput: "ബേസ് പ്രദേശം / സ്ഥലത്തിന്റെ പേര്",
+        saveBaseBtn: "ബേസ് സ്ഥലം സംരക്ഷിക്കുക",
+        editBaseBtn: "ബേസ് സ്ഥലം മാറ്റുക",
+        cancelBaseEditBtn: "റദ്ദാക്കുക",
+        baseNotSetShort: "സജ്ജമാക്കിയിട്ടില്ല",
+        radiusMatchingNote: "1 കി.മീ ഹാവർസൈൻ ചുറ്റളവ് പൊരുത്തപ്പെടുത്തൽ",
+        baseRequiredMessage: "എന്റെ സർവീസ്-ബേസ് സ്ഥലം തിരഞ്ഞെടുക്കുക",
+        baseSavedMessage: "സർവീസ്-ബേസ് സ്ഥലം സംരക്ഷിച്ചു. 1 കി.മീ ഉള്ളിലെ സമീപ അഭ്യർത്ഥനകൾ കാണിക്കുന്നു.",
+        baseInvalidMessage: "ദയവായി ബേസ് സ്ഥലത്തിന്റെ പേര് നൽകി ആദ്യം 'നിലവിലെ സ്ഥലം ഉപയോഗിക്കുക (GPS)' ടാപ്പ് ചെയ്യുക.",
+        kmAwayLabel: "കി.മീ അകലെ",
+        noNearbyWithinRadius: "നിങ്ങൾ സംരക്ഷിച്ച സർവീസ്-ബേസ് സ്ഥലത്തിന്റെ 1 കി.മീ ചുറ്റളവിൽ പിക്കപ്പ് അഭ്യർത്ഥനകളൊന്നുമില്ല.",
+        heroTitleLead: "നിങ്ങളുടെ പഴയ വസ്തുക്കൾക്ക്",
+        heroTitleAccent: "പുതിയ ജീവിതം നൽകൂ.",
+        tag: "♻ സ്മാർട്ട് റീസൈക്ലിംഗ് പ്ലാറ്റ്ഫോം",
+        heroNote: "🌱 ലളിതം. സ്മാർട്ട്. സുസ്ഥിരം.",
+        pageTitle: "ScrapConnect | സ്മാർട്ട് സ്ക്രാപ്പ് ശേഖരണം",
+        footerText: "© 2026 ScrapConnect | റീസൈക്ലിംഗ് എളുപ്പമാക്കുന്നു 🌱",
+        heroCardTag: "സ്മാർട്ട് പിക്കപ്പ്",
+        heroCardTitle: "പിക്കപ്പ് ലളിതമാക്കി",
+        heroCardLive: "● ലൈവ്",
+        heroCardPickupTag: "നിങ്ങളുടെ പിക്കപ്പ്",
+        heroCardScrapDesc: "മിക്സഡ് റീസൈക്ലിംഗ് സ്ക്രാപ്പ്",
+        heroCardWeight: "15 കി.ഗ്രാം",
+        heroCardCollector: "അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ",
+        heroCardReady: "പിക്കപ്പിന് തയ്യാർ",
+        heroCardFooter: "വൃത്തിയുള്ളൊരു അയൽപക്കം ഇവിടെ തുടങ്ങുന്നു.",
+        ourProcess: "ഞങ്ങളുടെ പ്രക്രിയ",
+        journeyDescription: "ഉത്തരവാദിത്തമുള്ള റീസൈക്ലിംഗിലേക്കുള്ള ലളിതമായ യാത്ര.",
+        doorstep: "നിങ്ങളുടെ വീട്ടുവാതിൽക്കൽ",
+        doorstepText: "നിങ്ങളുടെ സ്ക്രാപ്പ് പിക്കപ്പ് അഭ്യർത്ഥന സമർപ്പിക്കുക.",
+        nearbyCollector: "അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ",
+        collectorText: "പ്രാദേശിക ശേഖരിക്കുന്നയാളുമായി ബന്ധപ്പെടുക.",
+        recycling: "റീസൈക്ലിംഗ്",
+        recyclingText: "റീസൈക്കിൾ ചെയ്യാവുന്ന വസ്തുക്കൾക്ക് മറ്റൊരു ജീവിതം നൽകുക.",
+        whatWeCollect: "ഞങ്ങൾ ശേഖരിക്കുന്നത്",
+        materialsTitle: "ഓരോ വസ്തുവിനും രണ്ടാമതൊരു അവസരമുണ്ട്.",
+        materialsDescription: "സാധാരണ റീസൈക്കിൾ ചെയ്യാവുന്ന വസ്തുക്കൾ കാണുക.",
+        paper: "പേപ്പർ",
+        cardboard: "കാർഡ്ബോർഡ്",
+        plastic: "പ്ലാസ്റ്റിക്",
+        metal: "ലോഹം",
+        iron: "ഇരുമ്പ്",
+        otherMetal: "മറ്റ് ലോഹം",
+        whyUs: "എന്തുകൊണ്ട് ScrapConnect?",
+        whyTitle: "ജനങ്ങൾക്കായി നിർമ്മിച്ചത്. പ്രകൃതിയിൽ നിന്ന് പ്രചോദനം ഉൾക്കൊണ്ടത്.",
+        nearbyMatching: "സമീപ പൊരുത്തപ്പെടുത്തൽ",
+        nearbyMatchingText: "ലഭ്യമായ പ്രാദേശിക ശേഖരിക്കുന്നവരുമായി ഉപഭോക്താക്കളെ ബന്ധിപ്പിക്കുന്നു.",
+        flexiblePickups: "സൗകര്യപ്രദമായ പിക്കപ്പുകൾ",
+        flexiblePickupsText: "വ്യക്തിഗത പിക്കപ്പുകളോ അനുയോജ്യമായ പൂൾഡ് ട്രിപ്പുകളോ തിരഞ്ഞെടുക്കുക.",
+        multipleLanguages: "ഒന്നിലധികം ഭാഷകൾ",
+        multipleLanguagesText: "കൂടുതൽ ഇന്ത്യൻ ഉപയോക്താക്കൾക്ക് പ്ലാറ്റ്ഫോം ലഭ്യമാക്കുന്നു.",
+        lowData: "കുറഞ്ഞ ഡാറ്റ ഉപയോഗം",
+        lowDataText: "അനാവശ്യ ഇന്റർനെറ്റ് ഉപയോഗം കുറയ്ക്കാൻ രൂപകൽപ്പന ചെയ്തത്.",
+        customerPanel: "ഉപഭോക്തൃ പാനൽ",
+        customerWelcome: "നിങ്ങളുടെ റീസൈക്കിൾ ചെയ്യാവുന്ന മാലിന്യത്തെ മൂല്യവത്തായ ഒന്നാക്കി മാറ്റുക.",
+        requestDescription: "നിങ്ങൾ എന്ത് റീസൈക്കിൾ ചെയ്യാൻ ആഗ്രഹിക്കുന്നുവെന്ന് ഞങ്ങളോട് പറയുക.",
+        samplePrices: "കിലോഗ്രാമിന് മാതൃകാ ഡെമോ വിലകൾ.",
+        priceNote: "ഇവ പ്രദർശനത്തിനുള്ള മാതൃകാ വിലകളാണ്. അന്തിമ വില വസ്തുവിന്റെ ഗുണനിലവാരത്തെയും ഭാരത്തെയും ആശ്രയിച്ചിരിക്കും.",
+        requestTrackerTag: "അഭ്യർത്ഥന ട്രാക്കർ",
+        collectorPanel: "ശേഖരിക്കുന്നയാളുടെ പാനൽ",
+        collectorWelcome: "സമീപത്തെ സ്ക്രാപ്പ് പിക്കപ്പ് അവസരങ്ങൾ കണ്ടെത്തുക.",
+        availabilityDescription: "നിങ്ങൾ എപ്പോൾ ലഭ്യമാണെന്ന് സമീപത്തെ ഉപഭോക്താക്കളെ അറിയിക്കുക.",
+        vehicleCapacity: "വാഹന ശേഷി",
+        pickupRequests: "പിക്കപ്പ് അഭ്യർത്ഥനകൾ",
+        pickupOpportunities: "പിക്കപ്പ് അവസരങ്ങൾ",
+        newRequests: "പുതിയ സമീപ അഭ്യർത്ഥനകൾ ഇവിടെ കാണാം.",
+        materialSelectAria: "സ്ക്രാപ്പ് വസ്തു",
+        weightPlaceholder: "ഭാരം (കി.ഗ്രാം)",
+        weightAria: "ഏകദേശ ഭാരം (കി.ഗ്രാം)",
+        removeMaterialTitle: "വസ്തു നീക്കം ചെയ്യുക",
+        locationPlaceholder: "നിങ്ങളുടെ പ്രദേശം അല്ലെങ്കിൽ സ്ഥലം നൽകുക",
+        landmarkPlaceholder: "അടുത്തുള്ള ഒരു അടയാളം നൽകുക",
+        baseLabelPlaceholder: "ഉദാ. അഡാജൻ ഡിപ്പോ",
+        kgUnit: "കി.ഗ്രാം",
+        estPrefix: "ഏകദേശം",
+        statusPending: "തീർപ്പുകൽപ്പിക്കാത്തത്",
+        statusAccepted: "സ്വീകരിച്ചു",
+        statusRejected: "നിരസിച്ചു",
+        statusCompleted: "പൂർത്തിയായി",
+        statusCancelled: "റദ്ദാക്കി",
+        tripStatusPlanned: "പ്ലാൻ ചെയ്തത്",
+        tripStatusInProgress: "പുരോഗതിയിൽ",
+        tripStatusCompleted: "പൂർത്തിയായി",
+        acceptBtn: "സ്വീകരിക്കുക",
+        rejectBtn: "നിരസിക്കുക",
+        completeBtn: "പൂർത്തിയായതായി അടയാളപ്പെടുത്തുക",
+        cancelBtn: "റദ്ദാക്കുക",
+        nearLabel: "സമീപം",
+        requestedAtLabel: "അഭ്യർത്ഥിച്ച സമയം",
+        justNowLabel: "ഇപ്പോൾ തന്നെ",
+        tripPrefix: "ട്രിപ്പ്",
+        stopLabel: "സ്റ്റോപ്പ്",
+        ofLabel: "ൽ",
+        stopsUnit: "സ്റ്റോപ്പ്(കൾ)",
+        activeLoadLabel: "സജീവ ഭാരം",
+        totalLabel: "ആകെ",
+        availableCountLabel: "ലഭ്യം",
+        loadedCountLabel: "ലോഡ് ചെയ്തു",
+        selectedCountLabel: "തിരഞ്ഞെടുത്തു",
+        projectedLoadLabel: "പ്രതീക്ഷിക്കുന്ന ഭാരം",
+        projectedCapacityError: "പ്രതീക്ഷിക്കുന്ന ഭാരം ({projected} {kgUnit}) {max} {kgUnit} വാഹന ശേഷിയെക്കാൾ കൂടുതലാണ്.",
+        feedbackOnlineFirstAccept: "പിക്കപ്പ് അഭ്യർത്ഥനകൾ സ്വീകരിക്കുന്നതിന് മുമ്പ് ദയവായി ഓൺലൈനാകുക.",
+        feedbackOutsideRadius: "സ്വീകരിക്കാനാകില്ല: അഭ്യർത്ഥന നിങ്ങളുടെ 1 കി.മീ സേവന പരിധിക്ക് പുറത്താണ്.",
+        feedbackCapacityExceededSingle: "സ്വീകരിക്കാനാകില്ല: {reqWeight} {kgUnit} ഭാരം {max} {kgUnit} വാഹന ശേഷിയെക്കാൾ കൂടുതലാണ് (നിലവിൽ {currentLoad} {kgUnit} ലോഡ് ചെയ്തിട്ടുണ്ട്).",
+        feedbackAcceptedSingle: "പിക്കപ്പ് സ്വീകരിച്ചു ({nextLoad} {kgUnit} / {max} {kgUnit} ലോഡ് ചെയ്തു).",
+        feedbackOnlineFirstTrip: "പ്ലാൻഡ് ട്രിപ്പ് സൃഷ്ടിക്കുന്നതിന് മുമ്പ് ദയവായി ഓൺലൈനാകുക.",
+        feedbackTripCancelledUnavailable: "ട്രിപ്പ് സൃഷ്ടിക്കൽ റദ്ദാക്കി: തിരഞ്ഞെടുത്ത ഒന്നോ അതിലധികമോ അഭ്യർത്ഥനകൾ 1 കി.മീ ചുറ്റളവിൽ ഇനി തീർപ്പുകൽപ്പിക്കാത്തതല്ല. അഭ്യർത്ഥനകളൊന്നും സ്വീകരിച്ചില്ല.",
+        feedbackTripCancelledCapacity: "ട്രിപ്പ് സൃഷ്ടിക്കൽ റദ്ദാക്കി: {batchWeight} {kgUnit} ഭാരം {max} {kgUnit} വാഹന ശേഷിയെക്കാൾ കൂടുതലാണ് (നിലവിൽ {currentLoad} {kgUnit} ലോഡ് ചെയ്തിട്ടുണ്ട്). അഭ്യർത്ഥനകളൊന്നും സ്വീകരിച്ചില്ല.",
+        feedbackTripCreated: "{tripLabel} സൃഷ്ടിച്ചു — {count} {stopsUnit}, {batchWeight} {kgUnit} ({nextLoad} {kgUnit} / {max} {kgUnit} ലോഡ് ചെയ്തു).",
+        feedbackPickupStarted: "ഈ ഉപഭോക്താവിനായി പിക്കപ്പ് ആരംഭിച്ചു. ഈ സ്റ്റോപ്പിനുള്ള റദ്ദാക്കൽ ഇപ്പോൾ ലോക്ക് ചെയ്തിരിക്കുന്നു.",
+        feedbackReleasedToPending: "പൂർത്തിയാകാത്ത അഭ്യർത്ഥന പെൻഡിംഗിലേക്ക് തിരികെ അയച്ചു.",
+        feedbackTripOrderUpdated: "ട്രിപ്പ് സ്റ്റോപ്പ് ക്രമം അപ്ഡേറ്റ് ചെയ്തു.",
+        feedbackRequestRejected: "പിക്കപ്പ് അഭ്യർത്ഥന നിരസിച്ചു.",
+        feedbackRequestCompleted: "പിക്കപ്പ് പൂർത്തിയായതായി അടയാളപ്പെടുത്തി. വാഹന ശേഷി അപ്ഡേറ്റ് ചെയ്തു.",
+        feedbackCollectorOnline: "നിങ്ങൾ ഇപ്പോൾ ഓൺലൈനിലാണ്, പിക്കപ്പുകൾ സ്വീകരിക്കാൻ തയ്യാറാണ്.",
+        feedbackCollectorOffline: "നിങ്ങൾ ഇപ്പോൾ ഓഫ്‌ലൈനിലാണ്.",
+        kmUnit: "കി.മീ",
+        serviceBaseUnavailableError: "ലൊക്കേഷൻ പരിശോധന ആവശ്യമാണ്: ഇതുവരെ കളക്ടറുടെ സർവീസ്-ബേസ് GPS സ്ഥലം സേവ് ചെയ്തിട്ടില്ലാത്തതിനാൽ നിങ്ങളുടെ 1 കി.മീ യോഗ്യത പരിശോധിക്കാനാകില്ല.",
+        outOfRadiusError: "പിക്കപ്പ് അഭ്യർത്ഥന തടഞ്ഞു: നിങ്ങളുടെ GPS സ്ഥലം {distance} {kmUnit} അകലെയാണ്, ഇത് ഞങ്ങളുടെ {maxRadius} {kmUnit} സേവന പരിധിക്ക് പുറത്താണ്.",
+        feedbackLocationVerificationRequired: "ലൊക്കേഷൻ പരിശോധന ആവശ്യമാണ്: ദയവായി ആദ്യം നിങ്ങളുടെ സർവീസ്-ബേസ് GPS സ്ഥലം സേവ് ചെയ്യുക.",
+        feedbackRequestCoordsMissing: "സ്വീകരിക്കാനാകില്ല: 1 കി.മീ പരിശോധനയ്ക്ക് ആവശ്യമായ സാധുവായ ഉപഭോക്തൃ GPS കോർഡിനേറ്റുകൾ ഈ അഭ്യർത്ഥനയിൽ ഇല്ല."
+    }
+
+};
+
+
+// =====================================
+// CHANGE WEBSITE LANGUAGE
+// =====================================
+
+function getLanguageText() {
+
+    const languageSelect = document.getElementById("language");
+    const selectedLanguage = languageSelect ? languageSelect.value : "en";
+
+    return translations[selectedLanguage] || translations.en;
+
+}
+
+
+function formatTemplate(template, vars) {
+
+    const safeTemplate = String(template || "");
+    const values = vars || {};
+    return safeTemplate.replace(/\{(\w+)\}/g, (match, key) =>
+        Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : match
+    );
+
+}
+
+
+function getMaterialDisplayName(materialKey, languageText) {
+
+    const labels = {
+        Paper: languageText.paper,
+        Cardboard: languageText.cardboard,
+        Plastic: languageText.plastic,
+        Iron: languageText.iron,
+        Metal: languageText.otherMetal
+    };
+
+    return labels[materialKey] || materialKey || "";
+
+}
+
+
+function formatTripLabel(trip, languageText) {
+
+    if (!trip) return "";
+    const parsedNum = Number(trip.tripNumber) || Number(String(trip.label || "").replace(/\D+/g, ""));
+    if (parsedNum > 0) {
+        return `${languageText.tripPrefix} #${parsedNum}`;
+    }
+
+    return trip.label || trip.id || "";
+
+}
+
+
+function loadCollectorOnline() {
+
+    try {
+        return localStorage.getItem(ONLINE_KEY) === "true";
+    } catch {
+        return false;
+    }
+
+}
+
+
+function saveCollectorOnline(status) {
+
+    try {
+        localStorage.setItem(ONLINE_KEY, String(Boolean(status)));
+    } catch {
+        // Ignore storage write errors in restricted contexts
+    }
+
+}
+
+
+function parseCoordinates(latVal, lngVal) {
+
+    const rawLat = String(latVal === null || latVal === undefined ? "" : latVal).trim();
+    const rawLng = String(lngVal === null || lngVal === undefined ? "" : lngVal).trim();
+
+    if (!rawLat || !rawLng) return null;
+
+    const lat = Number(rawLat);
+    const lng = Number(rawLng);
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+
+    return {
+        lat: Math.round(lat * 1e6) / 1e6,
+        lng: Math.round(lng * 1e6) / 1e6
+    };
+
+}
+
+
+function getValidCoordinates(record) {
+
+    if (!record) return null;
+    return parseCoordinates(record.lat, record.lng);
+
+}
+
+
+function calculateDistanceKm(lat1, lng1, lat2, lng2) {
+
+    const toRad = deg => (deg * Math.PI) / 180;
+    const earthRadiusKm = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    return earthRadiusKm * c;
+
+}
+
+
+function loadCollectorBase() {
+
+    try {
+        const raw = localStorage.getItem(BASE_LOCATION_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        const coords = getValidCoordinates(parsed);
+        const label = String(parsed && parsed.label ? parsed.label : "").trim();
+        if (!coords || !label) return null;
+        return {
+            label,
+            lat: coords.lat,
+            lng: coords.lng
+        };
+    } catch {
+        return null;
+    }
+
+}
+
+
+function saveCollectorBase(base) {
+
+    try {
+        if (!base) {
+            localStorage.removeItem(BASE_LOCATION_KEY);
+            return;
+        }
+        localStorage.setItem(BASE_LOCATION_KEY, JSON.stringify(base));
+    } catch {
+        // Ignore storage write errors in restricted contexts
+    }
+
+}
+
+
+function getDistanceFromCollectorBase(req) {
+
+    const baseCoords = getValidCoordinates(collectorBase);
+    const reqCoords = getValidCoordinates(req);
+    if (!baseCoords || !reqCoords) return null;
+
+    return calculateDistanceKm(baseCoords.lat, baseCoords.lng, reqCoords.lat, reqCoords.lng);
+
+}
+
+
+function normalizeArea(value) {
+
+    return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+}
+
+
+function isPickupStarted(req) {
+
+    return Boolean(req && req.pickupStarted === true);
+
+}
+
+
+function getTrips() {
+
+    try {
+        const raw = localStorage.getItem(TRIPS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+
+}
+
+
+function saveTrips(trips) {
+
+    try {
+        localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
+    } catch {
+        // Ignore storage write errors in restricted contexts
+    }
+
+}
+
+
+function formatTripStatusLabel(status) {
+
+    const languageText = getLanguageText();
+    const labels = {
+        planned: languageText.tripStatusPlanned,
+        in_progress: languageText.tripStatusInProgress,
+        completed: languageText.tripStatusCompleted
+    };
+
+    return labels[status] || languageText.tripStatusPlanned;
+
+}
+
+
+function syncTripsWithRequests(requests) {
+
+    const trips = getTrips();
+    if (trips.length === 0) return [];
+
+    const validTripIds = new Set(trips.map(trip => trip.id));
+
+    requests.forEach(req => {
+        if (req.tripId && (!validTripIds.has(req.tripId) || (req.status !== "accepted" && req.status !== "completed"))) {
+            req.tripId = null;
+            req.tripOrder = null;
+            if (req.status === "pending" || req.status === "cancelled" || req.status === "rejected") {
+                req.pickupStarted = false;
+            }
+        }
+    });
+
+    const syncedTrips = [];
+
+    trips.forEach(trip => {
+        const stops = requests
+            .filter(req => req.tripId === trip.id && (req.status === "accepted" || req.status === "completed"))
+            .sort((a, b) => {
+                const orderDiff = (a.tripOrder || 9999) - (b.tripOrder || 9999);
+                if (orderDiff !== 0) return orderDiff;
+                return (a.createdAtMs || 0) - (b.createdAtMs || 0);
+            });
+
+        if (stops.length === 0) {
+            return;
+        }
+
+        stops.forEach((stop, index) => {
+            stop.tripOrder = index + 1;
+        });
+
+        const allCompleted = stops.every(stop => stop.status === "completed");
+        const anyStartedOrDone = stops.some(stop => stop.status === "completed" || isPickupStarted(stop));
+
+        let nextStatus = "planned";
+        if (allCompleted) {
+            nextStatus = "completed";
+        } else if (anyStartedOrDone) {
+            nextStatus = "in_progress";
+        }
+
+        syncedTrips.push({
+            id: trip.id,
+            label: trip.label || trip.id,
+            status: nextStatus,
+            createdAtMs: trip.createdAtMs || Date.now()
+        });
+    });
+
+    saveTrips(syncedTrips);
+    return syncedTrips;
+
+}
+
+
+function verifyWithinServiceRadius(coordsOrRecord, baseRecord) {
+
+    const activeBase = baseRecord !== undefined ? baseRecord : collectorBase;
+    const baseCoords = getValidCoordinates(activeBase);
+    if (!baseCoords || !activeBase || !String(activeBase.label || "").trim()) {
+        return { ok: false, reason: "noCollectorBase", distanceKm: null };
+    }
+
+    const customerCoords = getValidCoordinates(coordsOrRecord);
+    if (!customerCoords) {
+        return { ok: false, reason: "missingCustomerCoords", distanceKm: null };
+    }
+
+    const distanceKm = calculateDistanceKm(
+        baseCoords.lat,
+        baseCoords.lng,
+        customerCoords.lat,
+        customerCoords.lng
+    );
+
+    if (!Number.isFinite(distanceKm) || distanceKm > MAX_RADIUS_KM) {
+        return { ok: false, reason: "outOfRadius", distanceKm };
+    }
+
+    return { ok: true, reason: null, distanceKm };
+
+}
+
+
+function isWithinRadius(req) {
+
+    return verifyWithinServiceRadius(req, collectorBase).ok;
+
+}
+
+
+function getRequests() {
+
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+
+}
+
+
+function saveRequests(requests) {
+
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(requests));
+    } catch {
+        // Ignore storage write errors in restricted contexts
+    }
+
+}
+
+
+function round2(value) {
+
+    return Math.round((Number(value) || 0) * 100) / 100;
+
+}
+
+
+function roundWeight(value) {
+
+    return Math.round((Number(value) || 0) * 1e6) / 1e6;
+
+}
+
+
+function getRequestItems(req) {
+
+    if (!req) return [];
+
+    if (Array.isArray(req.items) && req.items.length > 0) {
+        return req.items.map(item => {
+            const weight = roundWeight(item.weight);
+            const unitPrice = Number(item.unitPrice) || SCRAP_PRICES[item.material] || 0;
+            const estimatedPrice = Number.isFinite(Number(item.estimatedPrice))
+                ? round2(item.estimatedPrice)
+                : round2(weight * unitPrice);
+
+            return {
+                material: item.material,
+                weight,
+                unitPrice,
+                estimatedPrice
+            };
+        });
+    }
+
+    if (req.material) {
+        const weight = roundWeight(req.weight);
+        const unitPrice = SCRAP_PRICES[req.material] || 0;
+        const estimatedPrice = Number.isFinite(Number(req.estimatedPrice))
+            ? round2(req.estimatedPrice)
+            : round2(weight * unitPrice);
+
+        return [{
+            material: req.material,
+            weight,
+            unitPrice,
+            estimatedPrice
+        }];
+    }
+
+    return [];
+
+}
+
+
+function getRequestTotalWeight(req) {
+
+    if (req && Number.isFinite(Number(req.totalWeight)) && Number(req.totalWeight) > 0) {
+        return roundWeight(req.totalWeight);
+    }
+
+    const items = getRequestItems(req);
+    return roundWeight(items.reduce((sum, item) => sum + item.weight, 0));
+
+}
+
+
+function getRequestTotalPrice(req) {
+
+    if (req && Number.isFinite(Number(req.totalEstimatedPrice))) {
+        return round2(req.totalEstimatedPrice);
+    }
+
+    if (req && Number.isFinite(Number(req.estimatedPrice))) {
+        return round2(req.estimatedPrice);
+    }
+
+    const items = getRequestItems(req);
+    return round2(items.reduce((sum, item) => sum + item.estimatedPrice, 0));
+
+}
+
+
+function getRequestSignature(items, location, landmark, lat, lng) {
+
+    const itemKey = items
+        .slice()
+        .sort((a, b) => a.material.localeCompare(b.material))
+        .map(item => `${item.material}:${roundWeight(item.weight)}`)
+        .join("|");
+
+    const coords = parseCoordinates(lat, lng);
+    const coordKey = coords ? `${coords.lat},${coords.lng}` : "";
+
+    return `${itemKey}@@${normalizeArea(location)}@@${normalizeArea(landmark)}@@${coordKey}`;
+
+}
+
+
+function getAcceptedLoad(requests) {
+
+    const total = requests.reduce((sum, req) => {
+        if (req.status === "accepted") {
+            return sum + getRequestTotalWeight(req);
+        }
+        return sum;
+    }, 0);
+
+    return roundWeight(total);
+
+}
+
+
+function escapeHtml(value) {
+
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
+}
+
+
+function formatStatusLabel(status) {
+
+    const languageText = getLanguageText();
+    const labels = {
+        pending: languageText.statusPending,
+        accepted: languageText.statusAccepted,
+        rejected: languageText.statusRejected,
+        completed: languageText.statusCompleted,
+        cancelled: languageText.statusCancelled
+    };
+
+    return labels[status] || languageText.statusPending;
+
+}
+
+
+function renderCollectorFeedback(languageText) {
+
+    const feedback = document.getElementById("collector-feedback");
+    if (!feedback || !feedback.dataset.state) return;
+
+    const template = languageText[feedback.dataset.state];
+    if (!template) return;
+
+    let params = {};
+    if (feedback.dataset.params) {
+        try {
+            params = JSON.parse(feedback.dataset.params);
+        } catch {
+            params = {};
+        }
+    }
+
+    if (params.tripNumber) {
+        params.tripLabel = `${languageText.tripPrefix} #${params.tripNumber}`;
+    }
+    params.kgUnit = languageText.kgUnit;
+    params.stopsUnit = languageText.stopsUnit;
+
+    feedback.textContent = formatTemplate(template, params);
+
+}
+
+
+function setCollectorFeedbackState(stateKey, params, isError) {
+
+    const feedback = document.getElementById("collector-feedback");
+    if (!feedback) return;
+
+    feedback.style.color = isError ? "#B23A32" : "#176B3A";
+    feedback.dataset.state = stateKey;
+    if (params) {
+        feedback.dataset.params = JSON.stringify(params);
+    } else {
+        delete feedback.dataset.params;
+    }
+
+    renderCollectorFeedback(getLanguageText());
+
+}
+
+
+function setCollectorFeedback(text, isError) {
+
+    const feedback = document.getElementById("collector-feedback");
+    if (!feedback) return;
+
+    delete feedback.dataset.state;
+    delete feedback.dataset.params;
+    feedback.style.color = isError ? "#B23A32" : "#176B3A";
+    feedback.textContent = text;
+
+}
+
+
+function syncAvailabilityButton() {
+
+    const button = document.getElementById("availability-btn");
+    if (!button) return;
+
+    const languageText = getLanguageText();
+
+    if (collectorOnline) {
+        button.textContent = languageText.goOffline;
+        button.style.background = "#B23A32";
+    } else {
+        button.textContent = languageText.goOnline;
+        button.style.background = "#20894A";
+    }
+
+}
+
+
+function createMaterialRowHtml(languageText) {
+
+    return `
+        <div class="material-row">
+            <select class="material-select" aria-label="${escapeHtml(languageText.materialSelectAria)}" data-i18n-aria-label="materialSelectAria">
+                <option value="" data-i18n="chooseMaterial">${escapeHtml(languageText.chooseMaterial)}</option>
+                <option value="Paper" data-i18n="paper">${escapeHtml(languageText.paper)}</option>
+                <option value="Cardboard" data-i18n="cardboard">${escapeHtml(languageText.cardboard)}</option>
+                <option value="Plastic" data-i18n="plastic">${escapeHtml(languageText.plastic)}</option>
+                <option value="Iron" data-i18n="iron">${escapeHtml(languageText.iron)}</option>
+                <option value="Metal" data-i18n="otherMetal">${escapeHtml(languageText.otherMetal)}</option>
+            </select>
+            <input type="number" class="weight-input" step="any" inputmode="decimal" placeholder="${escapeHtml(languageText.weightPlaceholder)}" data-i18n-placeholder="weightPlaceholder" aria-label="${escapeHtml(languageText.weightAria)}" data-i18n-aria-label="weightAria">
+            <span class="row-estimate">—</span>
+            <button type="button" class="remove-row-btn" onclick="removeMaterialRow(this)" title="${escapeHtml(languageText.removeMaterialTitle)}" data-i18n-title="removeMaterialTitle">✕</button>
+        </div>
+    `;
+
+}
+
+
+function syncMaterialRowButtons() {
+
+    const rows = document.querySelectorAll("#material-rows .material-row");
+    const disableRemove = rows.length <= 1;
+
+    rows.forEach(row => {
+        const btn = row.querySelector(".remove-row-btn");
+        if (btn) btn.disabled = disableRemove;
+    });
+
+}
+
+
+function addMaterialRow() {
+
+    const container = document.getElementById("material-rows");
+    if (!container) return;
+
+    const languageText = getLanguageText();
+    container.insertAdjacentHTML("beforeend", createMaterialRowHtml(languageText));
+    syncMaterialRowButtons();
+    updatePayoutPreview();
+
+}
+
+
+function removeMaterialRow(button) {
+
+    const container = document.getElementById("material-rows");
+    if (!container) return;
+
+    const rows = container.querySelectorAll(".material-row");
+    if (rows.length <= 1) return;
+
+    const row = button.closest(".material-row");
+    if (row) row.remove();
+
+    syncMaterialRowButtons();
+    updatePayoutPreview();
+
+}
+
+
+function resetMaterialRows() {
+
+    const container = document.getElementById("material-rows");
+    if (!container) return;
+
+    const languageText = getLanguageText();
+    container.innerHTML = createMaterialRowHtml(languageText);
+    syncMaterialRowButtons();
+    updatePayoutPreview();
+
+}
+
+
+function collectRowEntries() {
+
+    const rows = Array.from(document.querySelectorAll("#material-rows .material-row"));
+    const mergedMap = new Map();
+    let hasIncompleteRow = rows.length === 0;
+
+    rows.forEach(row => {
+        const select = row.querySelector(".material-select");
+        const weightInput = row.querySelector(".weight-input");
+        const estimateBadge = row.querySelector(".row-estimate");
+
+        const material = select ? select.value : "";
+        const rawWeight = weightInput ? weightInput.value.trim() : "";
+        const hasBadInput = Boolean(weightInput && weightInput.validity && weightInput.validity.badInput);
+        const weight = rawWeight === "" || hasBadInput ? NaN : Number(rawWeight);
+        const unitPrice = SCRAP_PRICES[material];
+
+        if (!material || !unitPrice || !Number.isFinite(weight) || weight <= 0) {
+            hasIncompleteRow = true;
+            if (estimateBadge) estimateBadge.textContent = "—";
+            return;
+        }
+
+        const cleanWeight = roundWeight(weight);
+        const rowEstimate = round2(cleanWeight * unitPrice);
+
+        if (estimateBadge) estimateBadge.textContent = `₹${rowEstimate}`;
+
+        if (mergedMap.has(material)) {
+            const existing = mergedMap.get(material);
+            existing.weight = roundWeight(existing.weight + cleanWeight);
+            existing.estimatedPrice = round2(existing.estimatedPrice + rowEstimate);
+        } else {
+            mergedMap.set(material, {
+                material,
+                weight: cleanWeight,
+                unitPrice,
+                estimatedPrice: rowEstimate
+            });
+        }
+    });
+
+    const mergedItems = Array.from(mergedMap.values());
+    const totalWeight = roundWeight(mergedItems.reduce((sum, item) => sum + item.weight, 0));
+    const totalEstimatedPrice = round2(mergedItems.reduce((sum, item) => sum + item.estimatedPrice, 0));
+
+    return {
+        hasIncompleteRow,
+        mergedItems,
+        totalWeight,
+        totalEstimatedPrice
+    };
+
+}
+
+
+function updatePayoutPreview() {
+
+    const amountEl = document.getElementById("payout-amount");
+    const breakdownEl = document.getElementById("payout-breakdown");
+    const capacityNoteEl = document.getElementById("payout-capacity-note");
+
+    if (!amountEl || !breakdownEl) return;
+
+    const languageText = getLanguageText();
+    const { mergedItems, totalWeight, totalEstimatedPrice } = collectRowEntries();
+
+    if (mergedItems.length === 0) {
+        amountEl.textContent = "—";
+        breakdownEl.textContent = languageText.payoutPrompt;
+        if (capacityNoteEl) capacityNoteEl.textContent = "";
+        return;
+    }
+
+    amountEl.textContent = `₹${totalEstimatedPrice}`;
+    const itemSummaries = mergedItems.map(
+        item => `${getMaterialDisplayName(item.material, languageText)}: ${item.weight} ${languageText.kgUnit} (₹${item.estimatedPrice})`
+    );
+    breakdownEl.textContent = `${itemSummaries.join(" + ")} • ${languageText.totalWeightLabel}: ${totalWeight} ${languageText.kgUnit}`;
+
+    if (capacityNoteEl) {
+        capacityNoteEl.textContent = totalWeight > MAX_CAPACITY_KG ? languageText.payoutCapacityNote : "";
+    }
+
+}
+
+
+function getCustomerStatusHint(req, languageText) {
+
+    if (req.status === "accepted") {
+        if (isPickupStarted(req)) {
+            return `${languageText.statusHintAccepted} (${languageText.pickupStartedLabel})`;
+        }
+        return `${languageText.statusHintAccepted} ${languageText.cancelAcceptedHint}`;
+    }
+
+    const hints = {
+        pending: languageText.statusHintPending,
+        completed: languageText.statusHintCompleted,
+        rejected: languageText.statusHintRejected,
+        cancelled: languageText.statusHintCancelled
+    };
+
+    return hints[req.status] || "";
+
+}
+
+
+function syncGpsOrBaseStatusLanguage(el, languageText) {
+
+    if (!el || !el.dataset.state) return;
+
+    const map = {
+        locating: languageText.gpsLocating,
+        captured: languageText.gpsSuccess,
+        denied: languageText.gpsDenied,
+        unavailable: languageText.gpsUnavailable,
+        unsupported: languageText.gpsUnsupported,
+        saved: languageText.baseSavedMessage,
+        invalid: languageText.baseInvalidMessage
+    };
+
+    if (map[el.dataset.state]) {
+        el.textContent = map[el.dataset.state];
+    }
+
+}
+
+
+function changeLanguage() {
+
+    const languageSelect = document.getElementById("language");
+    const selectedLanguage = languageSelect ? languageSelect.value : "en";
+    const languageText = getLanguageText();
+
+    document.documentElement.lang = selectedLanguage;
+    if (languageText.pageTitle) {
+        document.title = languageText.pageTitle;
+    }
+
+    document.querySelectorAll("[data-i18n]").forEach(element => {
+        const key = element.getAttribute("data-i18n");
+        if (languageText[key]) {
+            element.textContent = languageText[key];
+        }
+    });
+
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(element => {
+        const key = element.getAttribute("data-i18n-placeholder");
+        if (languageText[key]) {
+            element.placeholder = languageText[key];
+        }
+    });
+
+    document.querySelectorAll("[data-i18n-title]").forEach(element => {
+        const key = element.getAttribute("data-i18n-title");
+        if (languageText[key]) {
+            element.title = languageText[key];
+        }
+    });
+
+    document.querySelectorAll("[data-i18n-aria-label]").forEach(element => {
+        const key = element.getAttribute("data-i18n-aria-label");
+        if (languageText[key]) {
+            element.setAttribute("aria-label", languageText[key]);
+        }
+    });
+
+    const requestMessage = document.getElementById("request-message");
+    if (requestMessage && requestMessage.dataset.state) {
+        if (requestMessage.dataset.state === "success") {
+            const est = requestMessage.dataset.lastEstimatedPrice;
+            const totalW = requestMessage.dataset.lastTotalWeight;
+            requestMessage.textContent = est
+                ? `${languageText.success} (${totalW ? totalW + " " + languageText.kgUnit + " • " : ""}${languageText.estPrefix} ₹${est} — ${languageText.estimateSubjectNote})`
+                : languageText.success;
+        } else if (requestMessage.dataset.state === "error") {
+            requestMessage.textContent = languageText.error;
+        } else if (requestMessage.dataset.state === "invalidCoords") {
+            requestMessage.textContent = languageText.invalidCoordsError;
+        } else if (requestMessage.dataset.state === "noCollectorBase") {
+            requestMessage.textContent = languageText.serviceBaseUnavailableError;
+        } else if (requestMessage.dataset.state === "outOfRadius") {
+            requestMessage.textContent = formatTemplate(languageText.outOfRadiusError, {
+                distance: requestMessage.dataset.distanceKm || "",
+                maxRadius: MAX_RADIUS_KM,
+                kmUnit: languageText.kmUnit
+            });
+        } else if (requestMessage.dataset.state === "duplicate") {
+            requestMessage.textContent = languageText.duplicateError;
+        } else if (requestMessage.dataset.state === "cancelled") {
+            requestMessage.textContent = languageText.cancelSuccess;
+        } else if (requestMessage.dataset.state === "cutoff") {
+            requestMessage.textContent = languageText.cutoffBlockedMsg;
+        }
+    }
+
+    syncGpsOrBaseStatusLanguage(document.getElementById("customer-gps-status"), languageText);
+    syncGpsOrBaseStatusLanguage(document.getElementById("collector-base-status"), languageText);
+    renderCollectorFeedback(languageText);
+
+    updatePayoutPreview();
+    syncAvailabilityButton();
+    syncCollectorBaseUi();
+    renderCustomerRequests();
+    renderCollectorRequests();
+
+}
+
+
+// =====================================
+// DASHBOARD NAVIGATION
+// =====================================
+
+function showRole(role) {
+
+    document.querySelectorAll("main > section").forEach(section => {
+        section.style.display = "none";
+    });
+
+    document.querySelector("footer").style.display = "none";
+
+    if (role === "customer") {
+        document.getElementById("customer-dashboard").style.display = "block";
+    }
+
+    else if (role === "collector") {
+        document.getElementById("collector-dashboard").style.display = "block";
+    }
+
+    refreshAllDashboards();
+
+}
+
+
+function goHome() {
+
+    document.querySelectorAll("main > section").forEach(section => {
+        section.style.display = "";
+    });
+
+    document.getElementById("customer-dashboard").style.display = "none";
+    document.getElementById("collector-dashboard").style.display = "none";
+
+    document.querySelector("footer").style.display = "block";
+
+}
+
+
+// =====================================
+// CUSTOMER PICKUP REQUEST
+// =====================================
+
+function captureBrowserGps(statusElId, onCapture) {
+
+    const statusEl = document.getElementById(statusElId);
+    const languageText = getLanguageText();
+
+    if (!navigator.geolocation) {
+        onCapture(null);
+        if (statusEl) {
+            statusEl.style.color = "#B23A32";
+            statusEl.dataset.state = "unsupported";
+            statusEl.textContent = languageText.gpsUnsupported;
+        }
+        return;
+    }
+
+    if (statusEl) {
+        statusEl.style.color = "#477B55";
+        statusEl.dataset.state = "locating";
+        statusEl.textContent = languageText.gpsLocating;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+        position => {
+            const coords = parseCoordinates(
+                position.coords.latitude.toFixed(6),
+                position.coords.longitude.toFixed(6)
+            );
+            onCapture(coords);
+            if (!coords) {
+                if (statusEl) {
+                    statusEl.style.color = "#B23A32";
+                    statusEl.dataset.state = "unavailable";
+                    statusEl.textContent = languageText.gpsUnavailable;
+                }
+                return;
+            }
+            if (statusEl) {
+                statusEl.style.color = "#176B3A";
+                statusEl.dataset.state = "captured";
+                statusEl.textContent = languageText.gpsSuccess;
+            }
+        },
+        error => {
+            onCapture(null);
+            if (!statusEl) return;
+            statusEl.style.color = "#B23A32";
+            if (error && error.code === 1) {
+                statusEl.dataset.state = "denied";
+                statusEl.textContent = languageText.gpsDenied;
+            } else {
+                statusEl.dataset.state = "unavailable";
+                statusEl.textContent = languageText.gpsUnavailable;
+            }
+        },
+        {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0
+        }
+    );
+
+}
+
+
+function captureCustomerGps() {
+
+    captureBrowserGps("customer-gps-status", coords => {
+        pendingCustomerCoords = coords;
+    });
+
+}
+
+
+function captureCollectorGps() {
+
+    captureBrowserGps("collector-base-status", coords => {
+        pendingCollectorCoords = coords;
+    });
+
+}
+
+
+function submitRequest() {
+
+    if (isSubmittingRequest) return;
+
+    const locationInput = document.getElementById("location");
+    const landmarkInput = document.getElementById("landmark");
+    const gpsStatusEl = document.getElementById("customer-gps-status");
+    const submitBtn = document.getElementById("submit-request-btn");
+    const message = document.getElementById("request-message");
+
+    const location = locationInput.value.trim();
+    const landmark = landmarkInput.value.trim();
+    const coords = getValidCoordinates(pendingCustomerCoords);
+
+    const languageText = getLanguageText();
+    const { hasIncompleteRow, mergedItems, totalWeight, totalEstimatedPrice } = collectRowEntries();
+
+    if (hasIncompleteRow || mergedItems.length === 0 || !location || !landmark) {
+
+        message.style.color = "#B23A32";
+        message.dataset.state = "error";
+        delete message.dataset.lastEstimatedPrice;
+        delete message.dataset.lastTotalWeight;
+        delete message.dataset.distanceKm;
+        message.textContent = languageText.error;
+
+        return;
+    }
+
+    if (!coords) {
+
+        message.style.color = "#B23A32";
+        message.dataset.state = "invalidCoords";
+        delete message.dataset.lastEstimatedPrice;
+        delete message.dataset.lastTotalWeight;
+        delete message.dataset.distanceKm;
+        message.textContent = languageText.invalidCoordsError;
+
+        return;
+    }
+
+    collectorBase = loadCollectorBase();
+    const radiusCheck = verifyWithinServiceRadius(coords, collectorBase);
+    if (!radiusCheck.ok) {
+
+        message.style.color = "#B23A32";
+        delete message.dataset.lastEstimatedPrice;
+        delete message.dataset.lastTotalWeight;
+
+        if (radiusCheck.reason === "noCollectorBase") {
+            message.dataset.state = "noCollectorBase";
+            delete message.dataset.distanceKm;
+            message.textContent = languageText.serviceBaseUnavailableError;
+        } else if (radiusCheck.reason === "outOfRadius") {
+            const formattedDistance = radiusCheck.distanceKm.toFixed(2);
+            message.dataset.state = "outOfRadius";
+            message.dataset.distanceKm = formattedDistance;
+            message.textContent = formatTemplate(languageText.outOfRadiusError, {
+                distance: formattedDistance,
+                maxRadius: MAX_RADIUS_KM,
+                kmUnit: languageText.kmUnit
+            });
+        } else {
+            message.dataset.state = "invalidCoords";
+            delete message.dataset.distanceKm;
+            message.textContent = languageText.invalidCoordsError;
+        }
+
+        return;
+    }
+
+    const existingRequests = getRequests();
+    const newSignature = getRequestSignature(mergedItems, location, landmark, coords.lat, coords.lng);
+
+    const isDuplicatePending = existingRequests.some(req =>
+        req.status === "pending" &&
+        getRequestSignature(
+            getRequestItems(req),
+            req.location || "",
+            req.landmark || "",
+            req.lat,
+            req.lng
+        ) === newSignature
+    );
+
+    if (isDuplicatePending) {
+
+        message.style.color = "#B23A32";
+        message.dataset.state = "duplicate";
+        delete message.dataset.lastEstimatedPrice;
+        delete message.dataset.lastTotalWeight;
+        delete message.dataset.distanceKm;
+        message.textContent = languageText.duplicateError;
+
+        return;
+    }
+
+    isSubmittingRequest = true;
+    if (submitBtn) submitBtn.disabled = true;
+
+    const newRequest = {
+        id: "req_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        items: mergedItems,
+        totalWeight,
+        totalEstimatedPrice,
+        location,
+        landmark,
+        lat: coords.lat,
+        lng: coords.lng,
+        status: "pending",
+        pickupStarted: false,
+        tripId: null,
+        tripOrder: null,
+        createdAtMs: Date.now(),
+        createdAtLabel: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    };
+
+    existingRequests.push(newRequest);
+    saveRequests(existingRequests);
+
+    resetMaterialRows();
+    locationInput.value = "";
+    landmarkInput.value = "";
+    pendingCustomerCoords = null;
+    if (gpsStatusEl) {
+        gpsStatusEl.textContent = "";
+        delete gpsStatusEl.dataset.state;
+    }
+
+    message.style.color = "#176B3A";
+    message.dataset.state = "success";
+    message.dataset.lastEstimatedPrice = String(totalEstimatedPrice);
+    message.dataset.lastTotalWeight = String(totalWeight);
+    delete message.dataset.distanceKm;
+    message.textContent = `${languageText.success} (${totalWeight} ${languageText.kgUnit} • ${languageText.estPrefix} ₹${totalEstimatedPrice} — ${languageText.estimateSubjectNote})`;
+
+    refreshAllDashboards();
+
+    setTimeout(() => {
+        isSubmittingRequest = false;
+        if (submitBtn) submitBtn.disabled = false;
+    }, 800);
+
+}
+
+
+// =====================================
+// COLLECTOR SERVICE-BASE & POOLING HELPERS
+// =====================================
+
+function syncCollectorBaseUi() {
+
+    const baseDisplay = document.getElementById("collector-base-display");
+    const savedView = document.getElementById("collector-base-saved-view");
+    const savedSummary = document.getElementById("collector-base-summary");
+    const baseForm = document.getElementById("collector-base-form");
+    const cancelBtn = document.getElementById("cancel-base-edit-btn");
+    const languageText = getLanguageText();
+
+    const validBase = getValidCoordinates(collectorBase) && collectorBase && collectorBase.label
+        ? collectorBase
+        : null;
+
+    if (baseDisplay) {
+        baseDisplay.textContent = validBase ? validBase.label : languageText.baseNotSetShort;
+    }
+
+    if (validBase && !isEditingCollectorBase) {
+        if (savedView) savedView.style.display = "flex";
+        if (savedSummary) {
+            savedSummary.textContent = `📍 ${validBase.label}`;
+        }
+        if (baseForm) baseForm.style.display = "none";
+    } else {
+        if (savedView) savedView.style.display = "none";
+        if (baseForm) baseForm.style.display = "block";
+        if (cancelBtn) cancelBtn.style.display = validBase ? "inline-block" : "none";
+    }
+
+}
+
+
+function saveCollectorBaseLocation() {
+
+    const labelInput = document.getElementById("collector-base-label");
+    const statusEl = document.getElementById("collector-base-status");
+    const languageText = getLanguageText();
+
+    const label = String(labelInput ? labelInput.value : "").trim();
+    const coords = getValidCoordinates(pendingCollectorCoords);
+
+    if (!label || !coords) {
+        if (statusEl) {
+            statusEl.style.color = "#B23A32";
+            statusEl.dataset.state = "invalid";
+            statusEl.textContent = languageText.baseInvalidMessage;
+        }
+        return;
+    }
+
+    collectorBase = {
+        label,
+        lat: coords.lat,
+        lng: coords.lng
+    };
+    pendingCollectorCoords = null;
+    isEditingCollectorBase = false;
+    saveCollectorBase(collectorBase);
+
+    if (statusEl) {
+        statusEl.style.color = "#176B3A";
+        statusEl.dataset.state = "saved";
+        statusEl.textContent = languageText.baseSavedMessage;
+    }
+
+    refreshAllDashboards();
+
+}
+
+
+function editCollectorBase() {
+
+    isEditingCollectorBase = true;
+    pendingCollectorCoords = getValidCoordinates(collectorBase);
+
+    const labelInput = document.getElementById("collector-base-label");
+    const statusEl = document.getElementById("collector-base-status");
+
+    if (collectorBase && labelInput) {
+        labelInput.value = collectorBase.label || "";
+    }
+
+    if (statusEl) {
+        statusEl.textContent = "";
+        delete statusEl.dataset.state;
+    }
+
+    syncCollectorBaseUi();
+
+}
+
+
+function cancelEditCollectorBase() {
+
+    isEditingCollectorBase = false;
+    pendingCollectorCoords = null;
+
+    const statusEl = document.getElementById("collector-base-status");
+    if (statusEl) {
+        statusEl.textContent = "";
+        delete statusEl.dataset.state;
+    }
+
+    syncCollectorBaseUi();
+
+}
+
+
+function pruneSelectedPoolIds(requests) {
+
+    const validIds = new Set(
+        requests
+            .filter(req => req.status === "pending" && isWithinRadius(req))
+            .map(req => req.id)
+    );
+
+    Array.from(selectedPoolIds).forEach(id => {
+        if (!validIds.has(id)) {
+            selectedPoolIds.delete(id);
+        }
+    });
+
+}
+
+
+function togglePoolSelection(id) {
+
+    if (selectedPoolIds.has(id)) {
+        selectedPoolIds.delete(id);
+    } else {
+        selectedPoolIds.add(id);
+    }
+
+    renderCollectorRequests();
+
+}
+
+
+function clearPoolSelection() {
+
+    selectedPoolIds.clear();
+    renderCollectorRequests();
+
+}
+
+
+function renderPooledTripBar(requests) {
+
+    const bar = document.getElementById("pooled-trip-bar");
+    const summaryEl = document.getElementById("pooled-trip-summary");
+    const statusEl = document.getElementById("pooled-trip-status");
+    const acceptBtn = document.getElementById("accept-pooled-btn");
+
+    if (!bar || !summaryEl || !statusEl || !acceptBtn) return;
+
+    const languageText = getLanguageText();
+    const byId = new Map(requests.map(req => [req.id, req]));
+    const selectedRequests = Array.from(selectedPoolIds)
+        .map(id => byId.get(id))
+        .filter(req => req && req.status === "pending" && isWithinRadius(req));
+
+    if (selectedRequests.length === 0) {
+        bar.style.display = "none";
+        return;
+    }
+
+    bar.style.display = "flex";
+
+    const batchWeight = roundWeight(
+        selectedRequests.reduce((sum, req) => sum + getRequestTotalWeight(req), 0)
+    );
+    const currentLoad = getAcceptedLoad(requests);
+    const projectedLoad = roundWeight(currentLoad + batchWeight);
+    const capacityOk = projectedLoad <= MAX_CAPACITY_KG;
+
+    summaryEl.textContent = `${selectedRequests.length} ${languageText.selectedCountLabel} • ${batchWeight} ${languageText.kgUnit} (${languageText.projectedLoadLabel}: ${projectedLoad} / ${MAX_CAPACITY_KG} ${languageText.kgUnit})`;
+
+    if (!capacityOk) {
+        statusEl.style.color = "#B23A32";
+        statusEl.textContent = formatTemplate(languageText.projectedCapacityError, {
+            projected: projectedLoad,
+            max: MAX_CAPACITY_KG,
+            kgUnit: languageText.kgUnit
+        });
+    } else {
+        statusEl.style.color = "";
+        statusEl.textContent = languageText.pooledBatchNote;
+    }
+
+    acceptBtn.disabled = !capacityOk;
+
+}
+
+
+// =====================================
+// RENDER REQUEST LISTS
+// =====================================
+
+function renderRequestCardHtml(req, actionsHtml, options) {
+
+    const opts = options || {};
+    const languageText = getLanguageText();
+    const items = getRequestItems(req);
+    const totalWeight = getRequestTotalWeight(req);
+    const totalPrice = getRequestTotalPrice(req);
+
+    const titleText = items.length === 1
+        ? `${getMaterialDisplayName(items[0].material, languageText)} (${totalWeight} ${languageText.kgUnit})`
+        : `${languageText.mixedScrapLabel} (${totalWeight} ${languageText.kgUnit})`;
+
+    const breakdownHtml = items.length > 1
+        ? `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.estimatedPrice)})`).join(" • ")}</p>`
+        : "";
+
+    const tripBadgeHtml = opts.tripBadge
+        ? `<span class="trip-status-badge trip-status-planned">🚚 ${escapeHtml(opts.tripBadge)}</span>`
+        : "";
+    const distanceBadgeHtml = typeof opts.distanceKm === "number"
+        ? `<span class="distance-badge">📍 ${escapeHtml(opts.distanceKm.toFixed(2))} ${escapeHtml(languageText.kmAwayLabel)}</span>`
+        : "";
+
+    const suffix = opts.priceSuffix ? ` (${escapeHtml(opts.priceSuffix)})` : "";
+    const priceText = totalPrice ? ` • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(totalPrice)}${suffix}` : "";
+    const etaHtml = opts.etaNote
+        ? `<p class="eta-note">🕒 ${escapeHtml(opts.etaNote)}</p>`
+        : "";
+    const hintHtml = opts.statusHint
+        ? `<p class="request-item-hint">${escapeHtml(opts.statusHint)}</p>`
+        : "";
+
+    return `
+        <div class="request-item">
+            <div class="request-item-info">
+                <div class="request-item-header">
+                    <h4>${escapeHtml(titleText)}</h4>
+                    <span class="status-badge status-${escapeHtml(req.status)}">${escapeHtml(formatStatusLabel(req.status))}</span>
+                    ${tripBadgeHtml}
+                    ${distanceBadgeHtml}
+                </div>
+                ${breakdownHtml}
+                <p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)}${priceText}</p>
+                <p class="request-item-time">${escapeHtml(languageText.requestedAtLabel)} ${escapeHtml(req.createdAtLabel || languageText.justNowLabel)}</p>
+                ${etaHtml}
+                ${hintHtml}
+            </div>
+            ${actionsHtml ? `<div class="request-item-actions">${actionsHtml}</div>` : ""}
+        </div>
+    `;
+
+}
+
+
+function renderCustomerRequests() {
+
+    const container = document.getElementById("customer-requests");
+    if (!container) return;
+
+    const languageText = getLanguageText();
+    const allRequests = getRequests();
+    const trips = getTrips();
+    const tripById = new Map(trips.map(trip => [trip.id, trip]));
+
+    const tripStopsMap = new Map();
+    allRequests.forEach(req => {
+        if (req.tripId && (req.status === "accepted" || req.status === "completed")) {
+            if (!tripStopsMap.has(req.tripId)) {
+                tripStopsMap.set(req.tripId, []);
+            }
+            tripStopsMap.get(req.tripId).push(req);
+        }
+    });
+    tripStopsMap.forEach(stops => {
+        stops.sort((a, b) => (a.tripOrder || 9999) - (b.tripOrder || 9999) || (a.createdAtMs || 0) - (b.createdAtMs || 0));
+    });
+
+    const requests = allRequests.slice().sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+    if (requests.length === 0) {
+        container.innerHTML = `
+            <div class="empty-requests">
+                <span>📭</span>
+                <h3 data-i18n="noRequests">${escapeHtml(languageText.noRequests)}</h3>
+                <p data-i18n="customerNoRequests">${escapeHtml(languageText.customerNoRequests)}</p>
+            </div>
+        `;
+        return;
+    }
+
+    const cardsHtml = requests.map(req => {
+        const safeId = escapeHtml(req.id);
+        let actionsHtml = "";
+
+        if (req.status === "pending" || (req.status === "accepted" && !isPickupStarted(req))) {
+            actionsHtml = `<button class="action-btn cancel-btn" onclick="cancelRequest('${safeId}')">${escapeHtml(languageText.cancelBtn)}</button>`;
+        } else if (req.status === "accepted" && isPickupStarted(req)) {
+            actionsHtml = `<span class="trip-status-badge trip-status-in_progress">${escapeHtml(languageText.pickupStartedLabel)}</span>`;
+        }
+
+        let tripBadge = "";
+        let etaNote = "";
+        if (req.tripId && (req.status === "accepted" || req.status === "completed") && tripById.has(req.tripId)) {
+            const trip = tripById.get(req.tripId);
+            const stops = tripStopsMap.get(req.tripId) || [];
+            const stopIndex = stops.findIndex(s => s.id === req.id);
+            const stopPos = stopIndex >= 0 ? stopIndex + 1 : (req.tripOrder || 1);
+            tripBadge = `${formatTripLabel(trip, languageText)} • ${languageText.stopLabel} ${stopPos} ${languageText.ofLabel} ${stops.length}`;
+            if (req.status === "accepted") {
+                etaNote = languageText.etaPendingNote;
+            }
+        }
+
+        return renderRequestCardHtml(req, actionsHtml, {
+            priceSuffix: languageText.estimateSubjectNote,
+            statusHint: getCustomerStatusHint(req, languageText),
+            tripBadge,
+            etaNote
+        });
+    }).join("");
+
+    container.innerHTML = `<div class="requests-list">${cardsHtml}</div>`;
+
+}
+
+
+function renderCollectorTrips(requests) {
+
+    const container = document.getElementById("collector-trips");
+    if (!container) return;
+
+    const languageText = getLanguageText();
+    const trips = getTrips();
+
+    const activeTripsWithStops = trips
+        .map(trip => {
+            const stops = requests
+                .filter(req => req.tripId === trip.id && (req.status === "accepted" || req.status === "completed"))
+                .sort((a, b) => (a.tripOrder || 9999) - (b.tripOrder || 9999) || (a.createdAtMs || 0) - (b.createdAtMs || 0));
+            return { trip, stops };
+        })
+        .filter(entry => entry.stops.length > 0)
+        .sort((a, b) => {
+            const doneA = a.trip.status === "completed" ? 1 : 0;
+            const doneB = b.trip.status === "completed" ? 1 : 0;
+            if (doneA !== doneB) return doneA - doneB;
+            return (b.trip.createdAtMs || 0) - (a.trip.createdAtMs || 0);
+        });
+
+    if (activeTripsWithStops.length === 0) {
+        container.innerHTML = `
+            <div class="empty-requests">
+                <p data-i18n="noPlannedTrips">${escapeHtml(languageText.noPlannedTrips)}</p>
+            </div>
+        `;
+        return;
+    }
+
+    const tripsHtml = activeTripsWithStops.map(({ trip, stops }) => {
+        const activeWeight = roundWeight(
+            stops.reduce((sum, stop) => (stop.status === "accepted" ? sum + getRequestTotalWeight(stop) : sum), 0)
+        );
+        const totalWeight = roundWeight(
+            stops.reduce((sum, stop) => sum + getRequestTotalWeight(stop), 0)
+        );
+
+        const stopsHtml = stops.map((stop, index) => {
+            const safeId = escapeHtml(stop.id);
+            const items = getRequestItems(stop);
+            const weight = getRequestTotalWeight(stop);
+            const titleText = items.length === 1
+                ? `${getMaterialDisplayName(items[0].material, languageText)} (${weight} ${languageText.kgUnit})`
+                : `${languageText.mixedScrapLabel} (${weight} ${languageText.kgUnit})`;
+
+            const breakdownHtml = items.length > 1
+                ? `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.estimatedPrice)})`).join(" • ")}</p>`
+                : "";
+
+            const started = isPickupStarted(stop);
+            const canReorderSelf = stop.status === "accepted" && !started;
+            const prevStop = index > 0 ? stops[index - 1] : null;
+            const nextStop = index < stops.length - 1 ? stops[index + 1] : null;
+            const canMoveUp = canReorderSelf && prevStop && prevStop.status === "accepted" && !isPickupStarted(prevStop);
+            const canMoveDown = canReorderSelf && nextStop && nextStop.status === "accepted" && !isPickupStarted(nextStop);
+
+            let stopActions = "";
+            if (stop.status === "accepted") {
+                const startOrStartedHtml = !started
+                    ? `<button type="button" class="action-btn start-pickup-btn" onclick="startPickup('${safeId}')">${escapeHtml(languageText.startPickupBtn)}</button>`
+                    : `<span class="trip-status-badge trip-status-in_progress">${escapeHtml(languageText.pickupStartedLabel)}</span>`;
+
+                stopActions = `
+                    <button type="button" class="action-btn reorder-btn" onclick="moveTripStop('${safeId}', -1)" ${canMoveUp ? "" : "disabled"} title="${escapeHtml(languageText.moveUpLabel)}">↑</button>
+                    <button type="button" class="action-btn reorder-btn" onclick="moveTripStop('${safeId}', 1)" ${canMoveDown ? "" : "disabled"} title="${escapeHtml(languageText.moveDownLabel)}">↓</button>
+                    ${startOrStartedHtml}
+                    <button type="button" class="action-btn complete-btn" onclick="completeRequest('${safeId}')">${escapeHtml(languageText.completeBtn)}</button>
+                    <button type="button" class="action-btn release-btn" onclick="releaseRequest('${safeId}')">${escapeHtml(languageText.releaseBtn)}</button>
+                `;
+            }
+
+            const distanceKm = getDistanceFromCollectorBase(stop);
+            const stopDistanceHtml = typeof distanceKm === "number"
+                ? `<span class="distance-badge">📍 ${escapeHtml(distanceKm.toFixed(2))} ${escapeHtml(languageText.kmAwayLabel)}</span>`
+                : "";
+
+            return `
+                <div class="trip-stop-row">
+                    <div class="request-item-info">
+                        <div class="request-item-header">
+                            <span class="stop-order-badge">${escapeHtml(languageText.stopLabel)} ${index + 1} ${escapeHtml(languageText.ofLabel)} ${stops.length}</span>
+                            <h4>${escapeHtml(titleText)}</h4>
+                            <span class="status-badge status-${escapeHtml(stop.status)}">${escapeHtml(formatStatusLabel(stop.status))}</span>
+                            ${stopDistanceHtml}
+                        </div>
+                        ${breakdownHtml}
+                        <p class="request-item-meta">📍 ${escapeHtml(stop.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(stop.landmark)}</p>
+                        ${stop.status === "accepted" ? `<p class="eta-note">🕒 ${escapeHtml(languageText.etaPendingNote)}</p>` : ""}
+                    </div>
+                    ${stopActions ? `<div class="request-item-actions">${stopActions}</div>` : ""}
+                </div>
+            `;
+        }).join("");
+
+        return `
+            <div class="trip-card">
+                <div class="trip-card-header">
+                    <div class="trip-card-title">
+                        <h4>🚚 ${escapeHtml(formatTripLabel(trip, languageText))}</h4>
+                        <span class="trip-status-badge trip-status-${escapeHtml(trip.status || "planned")}">${escapeHtml(formatTripStatusLabel(trip.status))}</span>
+                    </div>
+                    <span class="trip-card-meta">${stops.length} ${escapeHtml(languageText.stopsUnit)} • ${escapeHtml(languageText.activeLoadLabel)}: ${activeWeight} ${escapeHtml(languageText.kgUnit)} (${escapeHtml(languageText.totalLabel)}: ${totalWeight} ${escapeHtml(languageText.kgUnit)})</span>
+                </div>
+                <div class="trip-stops-list">${stopsHtml}</div>
+            </div>
+        `;
+    }).join("");
+
+    container.innerHTML = `<div class="trips-list">${tripsHtml}</div>`;
+
+}
+
+
+function renderCollectorRequests() {
+
+    const container = document.getElementById("collector-requests");
+    const countEl = document.getElementById("request-count");
+    const capacityEl = document.getElementById("capacity-status");
+
+    const languageText = getLanguageText();
+    const requests = getRequests();
+    collectorBase = loadCollectorBase();
+
+    syncCollectorBaseUi();
+    pruneSelectedPoolIds(requests);
+
+    // Capacity is always computed globally across all accepted requests (trips + standalone)
+    const acceptedLoad = getAcceptedLoad(requests);
+    if (capacityEl) {
+        capacityEl.textContent = `${acceptedLoad} ${languageText.kgUnit} / ${MAX_CAPACITY_KG} ${languageText.kgUnit} ${languageText.loadedCountLabel}`;
+        capacityEl.style.color = acceptedLoad >= MAX_CAPACITY_KG ? "#B23A32" : "";
+    }
+
+    renderCollectorTrips(requests);
+
+    const hasSavedBase = Boolean(getValidCoordinates(collectorBase) && collectorBase && collectorBase.label);
+    if (!hasSavedBase) {
+        if (countEl) {
+            countEl.textContent = `0 ${languageText.availableCountLabel}`;
+        }
+        renderPooledTripBar(requests);
+        if (container) {
+            container.innerHTML = `
+                <div class="empty-requests">
+                    <span>📍</span>
+                    <h3 data-i18n="serviceBaseTitle">${escapeHtml(languageText.serviceBaseTitle)}</h3>
+                    <p data-i18n="baseRequiredMessage">${escapeHtml(languageText.baseRequiredMessage)}</p>
+                </div>
+            `;
+        }
+        return;
+    }
+
+    const statusOrder = { pending: 0, accepted: 1, completed: 2 };
+    const collectorEntries = requests
+        .filter(req => {
+            if (req.status === "pending") return true;
+            if ((req.status === "accepted" || req.status === "completed") && !req.tripId) return true;
+            return false;
+        })
+        .map(req => ({ req, distanceKm: getDistanceFromCollectorBase(req) }))
+        .filter(entry => entry.distanceKm !== null && entry.distanceKm <= MAX_RADIUS_KM)
+        .sort((a, b) => {
+            const orderDiff = (statusOrder[a.req.status] ?? 9) - (statusOrder[b.req.status] ?? 9);
+            if (orderDiff !== 0) return orderDiff;
+            const distDiff = a.distanceKm - b.distanceKm;
+            if (Math.abs(distDiff) > 1e-6) return distDiff;
+            return (b.req.createdAtMs || 0) - (a.req.createdAtMs || 0);
+        });
+
+    const matchingPendingCount = collectorEntries.filter(entry => entry.req.status === "pending").length;
+    if (countEl) {
+        countEl.textContent = `${matchingPendingCount} ${languageText.availableCountLabel}`;
+    }
+
+    renderPooledTripBar(requests);
+
+    if (!container) return;
+
+    if (collectorEntries.length === 0) {
+        container.innerHTML = `
+            <div class="empty-requests">
+                <span>📭</span>
+                <h3 data-i18n="noRequests">${escapeHtml(languageText.noRequests)}</h3>
+                <p data-i18n="noNearbyWithinRadius">${escapeHtml(languageText.noNearbyWithinRadius)}</p>
+            </div>
+        `;
+        return;
+    }
+
+    const cardsHtml = collectorEntries.map(({ req, distanceKm }) => {
+        const safeId = escapeHtml(req.id);
+        let actionsHtml = "";
+
+        if (req.status === "pending") {
+            actionsHtml = `
+                <label class="pool-select-label"><input type="checkbox" ${selectedPoolIds.has(req.id) ? "checked" : ""} onchange="togglePoolSelection('${safeId}')"><span>${escapeHtml(languageText.selectForPool)}</span></label>
+                <button class="action-btn accept-btn" onclick="acceptRequest('${safeId}')">${escapeHtml(languageText.acceptBtn)}</button>
+                <button class="action-btn reject-btn" onclick="rejectRequest('${safeId}')">${escapeHtml(languageText.rejectBtn)}</button>
+            `;
+        } else if (req.status === "accepted") {
+            const startOrStartedHtml = !isPickupStarted(req)
+                ? `<button class="action-btn start-pickup-btn" onclick="startPickup('${safeId}')">${escapeHtml(languageText.startPickupBtn)}</button>`
+                : `<span class="trip-status-badge trip-status-in_progress">${escapeHtml(languageText.pickupStartedLabel)}</span>`;
+
+            actionsHtml = `
+                ${startOrStartedHtml}
+                <button class="action-btn complete-btn" onclick="completeRequest('${safeId}')">${escapeHtml(languageText.completeBtn)}</button>
+                <button class="action-btn release-btn" onclick="releaseRequest('${safeId}')">${escapeHtml(languageText.releaseBtn)}</button>
+            `;
+        }
+
+        return renderRequestCardHtml(req, actionsHtml, {
+            distanceKm
+        });
+    }).join("");
+
+    container.innerHTML = `<div class="requests-list">${cardsHtml}</div>`;
+
+}
+
+
+function refreshAllDashboards() {
+
+    syncMaterialRowButtons();
+    updatePayoutPreview();
+    syncAvailabilityButton();
+    syncCollectorBaseUi();
+    renderCustomerRequests();
+    renderCollectorRequests();
+
+}
+
+
+// =====================================
+// REQUEST STATUS ACTIONS
+// =====================================
+
+function acceptRequest(id) {
+
+    if (!collectorOnline) {
+        setCollectorFeedbackState("feedbackOnlineFirstAccept", null, true);
+        return;
+    }
+
+    collectorBase = loadCollectorBase();
+    if (!collectorBase || !getValidCoordinates(collectorBase)) {
+        setCollectorFeedbackState("feedbackLocationVerificationRequired", null, true);
+        refreshAllDashboards();
+        return;
+    }
+
+    const requests = getRequests();
+    const target = requests.find(req => req.id === id && req.status === "pending");
+
+    if (!target) {
+        selectedPoolIds.delete(id);
+        refreshAllDashboards();
+        return;
+    }
+
+    const radiusCheck = verifyWithinServiceRadius(target, collectorBase);
+    if (!radiusCheck.ok) {
+        selectedPoolIds.delete(id);
+        if (radiusCheck.reason === "missingCustomerCoords") {
+            setCollectorFeedbackState("feedbackRequestCoordsMissing", null, true);
+        } else if (radiusCheck.reason === "noCollectorBase") {
+            setCollectorFeedbackState("feedbackLocationVerificationRequired", null, true);
+        } else {
+            setCollectorFeedbackState("feedbackOutsideRadius", null, true);
+        }
+        refreshAllDashboards();
+        return;
+    }
+
+    const reqWeight = getRequestTotalWeight(target);
+    const currentLoad = getAcceptedLoad(requests);
+    const nextLoad = roundWeight(currentLoad + reqWeight);
+
+    if (nextLoad > MAX_CAPACITY_KG) {
+        setCollectorFeedbackState(
+            "feedbackCapacityExceededSingle",
+            { reqWeight, max: MAX_CAPACITY_KG, currentLoad },
+            true
+        );
+        return;
+    }
+
+    target.status = "accepted";
+    target.pickupStarted = false;
+    target.tripId = null;
+    target.tripOrder = null;
+    selectedPoolIds.delete(id);
+    saveRequests(requests);
+    setCollectorFeedbackState(
+        "feedbackAcceptedSingle",
+        { nextLoad, max: MAX_CAPACITY_KG },
+        false
+    );
+    refreshAllDashboards();
+
+}
+
+
+function acceptPooledRequests() {
+
+    if (!collectorOnline) {
+        setCollectorFeedbackState("feedbackOnlineFirstTrip", null, true);
+        return;
+    }
+
+    collectorBase = loadCollectorBase();
+    if (!collectorBase || !getValidCoordinates(collectorBase)) {
+        setCollectorFeedbackState("feedbackLocationVerificationRequired", null, true);
+        refreshAllDashboards();
+        return;
+    }
+
+    const uniqueIds = Array.from(selectedPoolIds);
+    if (uniqueIds.length === 0) {
+        refreshAllDashboards();
+        return;
+    }
+
+    const requests = getRequests();
+    const byId = new Map(requests.map(req => [req.id, req]));
+    const targets = [];
+
+    for (const id of uniqueIds) {
+        const req = byId.get(id);
+        if (!req || req.status !== "pending") {
+            pruneSelectedPoolIds(requests);
+            setCollectorFeedbackState("feedbackTripCancelledUnavailable", null, true);
+            refreshAllDashboards();
+            return;
+        }
+        const radiusCheck = verifyWithinServiceRadius(req, collectorBase);
+        if (!radiusCheck.ok) {
+            pruneSelectedPoolIds(requests);
+            if (radiusCheck.reason === "missingCustomerCoords") {
+                setCollectorFeedbackState("feedbackRequestCoordsMissing", null, true);
+            } else if (radiusCheck.reason === "noCollectorBase") {
+                setCollectorFeedbackState("feedbackLocationVerificationRequired", null, true);
+            } else {
+                setCollectorFeedbackState("feedbackTripCancelledUnavailable", null, true);
+            }
+            refreshAllDashboards();
+            return;
+        }
+        targets.push(req);
+    }
+
+    const batchWeight = roundWeight(targets.reduce((sum, req) => sum + getRequestTotalWeight(req), 0));
+    const currentLoad = getAcceptedLoad(requests);
+    const nextLoad = roundWeight(currentLoad + batchWeight);
+
+    if (nextLoad > MAX_CAPACITY_KG) {
+        setCollectorFeedbackState(
+            "feedbackTripCancelledCapacity",
+            { batchWeight, max: MAX_CAPACITY_KG, currentLoad },
+            true
+        );
+        return;
+    }
+
+    const trips = getTrips();
+    const nextTripNumber = trips.reduce((max, trip) => {
+        const parsed = Number(trip.tripNumber) || Number(String(trip.label || "").replace(/\D+/g, "")) || 0;
+        return parsed > max ? parsed : max;
+    }, 0) + 1;
+
+    const newTrip = {
+        id: "trip_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        tripNumber: nextTripNumber,
+        label: `Trip #${nextTripNumber}`,
+        status: "planned",
+        createdAtMs: Date.now()
+    };
+
+    targets.forEach((req, index) => {
+        req.status = "accepted";
+        req.pickupStarted = false;
+        req.tripId = newTrip.id;
+        req.tripOrder = index + 1;
+    });
+
+    trips.push(newTrip);
+    saveTrips(trips);
+    saveRequests(requests);
+    selectedPoolIds.clear();
+    setCollectorFeedbackState(
+        "feedbackTripCreated",
+        {
+            tripNumber: nextTripNumber,
+            count: targets.length,
+            batchWeight,
+            nextLoad,
+            max: MAX_CAPACITY_KG
+        },
+        false
+    );
+    refreshAllDashboards();
+
+}
+
+
+function startPickup(id) {
+
+    const requests = getRequests();
+    const target = requests.find(req => req.id === id && req.status === "accepted");
+
+    if (!target) {
+        refreshAllDashboards();
+        return;
+    }
+
+    target.pickupStarted = true;
+    syncTripsWithRequests(requests);
+    saveRequests(requests);
+    setCollectorFeedbackState("feedbackPickupStarted", null, false);
+    refreshAllDashboards();
+
+}
+
+
+function releaseRequest(id) {
+
+    const requests = getRequests();
+    const target = requests.find(req => req.id === id && req.status === "accepted");
+
+    if (!target) {
+        refreshAllDashboards();
+        return;
+    }
+
+    target.status = "pending";
+    target.tripId = null;
+    target.tripOrder = null;
+    target.pickupStarted = false;
+
+    syncTripsWithRequests(requests);
+    saveRequests(requests);
+    setCollectorFeedbackState("feedbackReleasedToPending", null, false);
+    refreshAllDashboards();
+
+}
+
+
+function moveTripStop(id, direction) {
+
+    const requests = getRequests();
+    const target = requests.find(
+        req => req.id === id && req.status === "accepted" && req.tripId && !isPickupStarted(req)
+    );
+
+    if (!target) {
+        refreshAllDashboards();
+        return;
+    }
+
+    const stops = requests
+        .filter(req => req.tripId === target.tripId && (req.status === "accepted" || req.status === "completed"))
+        .sort((a, b) => (a.tripOrder || 9999) - (b.tripOrder || 9999) || (a.createdAtMs || 0) - (b.createdAtMs || 0));
+
+    const currentIndex = stops.findIndex(stop => stop.id === id);
+    const swapIndex = currentIndex + direction;
+
+    if (currentIndex < 0 || swapIndex < 0 || swapIndex >= stops.length) {
+        return;
+    }
+
+    const swapTarget = stops[swapIndex];
+    if (!swapTarget || swapTarget.status !== "accepted" || isPickupStarted(swapTarget)) {
+        return;
+    }
+
+    stops[currentIndex] = swapTarget;
+    stops[swapIndex] = target;
+    stops.forEach((stop, index) => {
+        stop.tripOrder = index + 1;
+    });
+
+    syncTripsWithRequests(requests);
+    saveRequests(requests);
+    setCollectorFeedbackState("feedbackTripOrderUpdated", null, false);
+    refreshAllDashboards();
+
+}
+
+
+function rejectRequest(id) {
+
+    const requests = getRequests();
+    const target = requests.find(req => req.id === id && req.status === "pending");
+
+    if (!target) {
+        selectedPoolIds.delete(id);
+        refreshAllDashboards();
+        return;
+    }
+
+    target.status = "rejected";
+    target.pickupStarted = false;
+    target.tripId = null;
+    target.tripOrder = null;
+    selectedPoolIds.delete(id);
+    saveRequests(requests);
+    setCollectorFeedbackState("feedbackRequestRejected", null, false);
+    refreshAllDashboards();
+
+}
+
+
+function completeRequest(id) {
+
+    const requests = getRequests();
+    const target = requests.find(req => req.id === id && req.status === "accepted");
+
+    if (!target) {
+        refreshAllDashboards();
+        return;
+    }
+
+    target.status = "completed";
+    target.pickupStarted = true;
+    syncTripsWithRequests(requests);
+    saveRequests(requests);
+    setCollectorFeedbackState("feedbackRequestCompleted", null, false);
+    refreshAllDashboards();
+
+}
+
+
+function cancelRequest(id) {
+
+    const requests = getRequests();
+    const target = requests.find(req => req.id === id);
+
+    if (!target || (target.status !== "pending" && target.status !== "accepted")) {
+        refreshAllDashboards();
+        return;
+    }
+
+    const message = document.getElementById("request-message");
+    const languageText = getLanguageText();
+
+    if (target.status === "accepted" && isPickupStarted(target)) {
+        if (message) {
+            message.style.color = "#B23A32";
+            message.dataset.state = "cutoff";
+            delete message.dataset.lastEstimatedPrice;
+            delete message.dataset.lastTotalWeight;
+            message.textContent = languageText.cutoffBlockedMsg;
+        }
+        refreshAllDashboards();
+        return;
+    }
+
+    target.status = "cancelled";
+    target.tripId = null;
+    target.tripOrder = null;
+    target.pickupStarted = false;
+    selectedPoolIds.delete(id);
+
+    syncTripsWithRequests(requests);
+    saveRequests(requests);
+
+    if (message) {
+        message.style.color = "#176B3A";
+        message.dataset.state = "cancelled";
+        delete message.dataset.lastEstimatedPrice;
+        delete message.dataset.lastTotalWeight;
+        message.textContent = languageText.cancelSuccess;
+    }
+
+    refreshAllDashboards();
+
+}
+
+
+// =====================================
+// COLLECTOR AVAILABILITY
+// =====================================
+
+function toggleAvailability() {
+
+    collectorOnline = !collectorOnline;
+    saveCollectorOnline(collectorOnline);
+    syncAvailabilityButton();
+
+    if (collectorOnline) {
+        setCollectorFeedbackState("feedbackCollectorOnline", null, false);
+    } else {
+        setCollectorFeedbackState("feedbackCollectorOffline", null, false);
+    }
+
+    refreshAllDashboards();
+
+}
+
+
+// =====================================
+// CROSS-TAB SYNC & INITIAL LOAD
+// =====================================
+
+window.addEventListener("storage", event => {
+
+    if (
+        event.key === STORAGE_KEY ||
+        event.key === TRIPS_KEY ||
+        event.key === ONLINE_KEY ||
+        event.key === BASE_LOCATION_KEY ||
+        event.key === null
+    ) {
+        collectorOnline = loadCollectorOnline();
+        collectorBase = loadCollectorBase();
+        if (event.key === BASE_LOCATION_KEY || event.key === null) {
+            isEditingCollectorBase = false;
+        }
+        refreshAllDashboards();
+    }
+
+});
+
+function initializeApp() {
+
+    const languageSelect = document.getElementById("language");
+    if (languageSelect) {
+        languageSelect.addEventListener("change", changeLanguage);
+    }
+
+    const materialRowsContainer = document.getElementById("material-rows");
+    if (materialRowsContainer) {
+        materialRowsContainer.addEventListener("change", updatePayoutPreview);
+        materialRowsContainer.addEventListener("input", updatePayoutPreview);
+    }
+
+    collectorOnline = loadCollectorOnline();
+    collectorBase = loadCollectorBase();
+    syncMaterialRowButtons();
+    changeLanguage();
+
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeApp);
+} else {
+    initializeApp();
+}
+

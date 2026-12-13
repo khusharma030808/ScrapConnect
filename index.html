@@ -1,0 +1,762 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>ScrapConnect | Smart Scrap Collection</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- NAVIGATION BAR -->
+
+    <header class="navbar">
+
+        <div class="logo">
+            <span class="logo-icon">♻</span>
+            <span>ScrapConnect</span>
+        </div>
+
+        <div class="language-box">
+            <select id="language">
+                <option value="en">English</option>
+                <option value="hi">हिन्दी</option>
+                <option value="gu">ગુજરાતી</option>
+                <option value="mr">मराठी</option>
+                <option value="pa">ਪੰਜਾਬੀ</option>
+                <option value="bn">বাংলা</option>
+                <option value="ta">தமிழ்</option>
+                <option value="te">తెలుగు</option>
+                <option value="kn">ಕನ್ನಡ</option>
+                <option value="ml">മലയാളം</option>
+            </select>
+        </div>
+
+    </header>
+
+
+    <main>
+
+        <!-- HERO SECTION -->
+
+        <section class="hero">
+
+            <div class="hero-content">
+
+                <span class="hero-tag" data-i18n="tag">
+                    ♻ SMART RECYCLING PLATFORM
+                </span>
+
+                <h1>
+                    <span class="hero-title-lead" data-i18n="heroTitleLead">Give Your Scrap</span>
+                    <span data-i18n="heroTitleAccent">a Second Life.</span>
+                </h1>
+
+                <p data-i18n="heroDescription">
+                    Connect with nearby scrap collectors,
+                    schedule easy pickups and make
+                    recycling simpler for everyone.
+                </p>
+
+                <div class="hero-buttons">
+
+                    <button class="primary-btn"
+                        onclick="showRole('customer')">
+                        🏡 <span data-i18n="customerRole">I'm a Customer</span> →
+                    </button>
+
+                    <button class="secondary-btn"
+                        onclick="showRole('collector')">
+                        🚛 <span data-i18n="collectorRole">I'm a Collector</span> →
+                    </button>
+
+                </div>
+
+                <div class="hero-note" data-i18n="heroNote">
+                    🌱 Simple. Smart. Sustainable.
+                </div>
+
+            </div>
+
+
+            <div class="hero-visual">
+                <div class="pickup-card">
+
+                    <div class="pickup-card-top">
+                        <div>
+                            <span class="pickup-label" data-i18n="heroCardTag">SMART PICKUP</span>
+                            <h3 data-i18n="heroCardTitle">Pickup made simple</h3>
+                        </div>
+                        <span class="live-dot" data-i18n="heroCardLive">● Live</span>
+                    </div>
+
+                    <div class="pickup-illustration">
+                        <div class="material material-paper">📦</div>
+                        <div class="material material-plastic">🧴</div>
+                        <div class="material material-cardboard">♻️</div>
+                        <div class="eco-circle">♻</div>
+                    </div>
+
+                    <div class="pickup-details">
+                        <div>
+                            <span class="detail-muted" data-i18n="heroCardPickupTag">YOUR PICKUP</span>
+                            <strong data-i18n="heroCardScrapDesc">Mixed recyclable scrap</strong>
+                        </div>
+                        <span class="weight-tag" data-i18n="heroCardWeight">15 kg</span>
+                    </div>
+
+                    <div class="collector-status">
+                        <div class="collector-icon">🚲</div>
+                        <div class="collector-info">
+                            <strong data-i18n="heroCardCollector">Nearby collector</strong>
+                            <small data-i18n="heroCardReady">Ready for pickup</small>
+                        </div>
+                        <span class="status-check">✓</span>
+                    </div>
+
+                    <div class="pickup-progress">
+                        <span></span>
+                    </div>
+
+                    <p class="pickup-footer" data-i18n="heroCardFooter">A cleaner neighbourhood starts here.</p>
+
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- JOURNEY SECTION -->
+
+        <section class="journey-section">
+
+            <div class="section-heading">
+
+                <span data-i18n="ourProcess">OUR PROCESS</span>
+
+                <h2 data-i18n="journeyTitle">
+                    From Scrap to a Better Tomorrow.
+                </h2>
+
+                <p data-i18n="journeyDescription">
+                    A simple journey towards responsible recycling.
+                </p>
+
+            </div>
+
+            <div class="journey-container">
+
+                <div class="journey-card">
+                    <div class="journey-icon">🏠</div>
+                    <h3 data-i18n="doorstep">Your Doorstep</h3>
+                    <p data-i18n="doorstepText">
+                        Submit your scrap pickup request.
+                    </p>
+                </div>
+
+                <div class="journey-arrow">→</div>
+
+                <div class="journey-card">
+                    <div class="journey-icon">🚚</div>
+                    <h3 data-i18n="nearbyCollector">Nearby Collector</h3>
+                    <p data-i18n="collectorText">
+                        Get connected with a local collector.
+                    </p>
+                </div>
+
+                <div class="journey-arrow">→</div>
+
+                <div class="journey-card">
+                    <div class="journey-icon">♻️</div>
+                    <h3 data-i18n="recycling">Recycling</h3>
+                    <p data-i18n="recyclingText">
+                        Give recyclable materials another life.
+                    </p>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- MATERIALS SECTION -->
+
+        <section class="materials-section">
+
+            <div class="section-heading">
+
+                <span data-i18n="whatWeCollect">WHAT WE COLLECT</span>
+
+                <h2 data-i18n="materialsTitle">
+                    Every Material Has a Second Chance.
+                </h2>
+
+                <p data-i18n="materialsDescription">
+                    Explore common recyclable materials.
+                </p>
+
+            </div>
+
+            <div class="materials-grid">
+
+                <div class="material-card">
+                    <span class="material-icon">📰</span>
+                    <h3 data-i18n="paper">Paper</h3>
+                </div>
+
+                <div class="material-card">
+                    <span class="material-icon">📦</span>
+                    <h3 data-i18n="cardboard">Cardboard</h3>
+                </div>
+
+                <div class="material-card">
+                    <span class="material-icon">🥤</span>
+                    <h3 data-i18n="plastic">Plastic</h3>
+                </div>
+
+                <div class="material-card">
+                    <span class="material-icon">🔩</span>
+                    <h3 data-i18n="metal">Metal</h3>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- WHY SCRAPCONNECT -->
+
+        <section class="why-section">
+
+            <div class="section-heading">
+
+                <span data-i18n="whyUs">WHY SCRAPCONNECT?</span>
+
+                <h2 data-i18n="whyTitle">
+                    Designed for People. Inspired by Nature.
+                </h2>
+
+            </div>
+
+            <div class="why-grid">
+
+                <div class="why-card">
+                    <span>📍</span>
+                    <h3 data-i18n="nearbyMatching">Nearby Matching</h3>
+                    <p data-i18n="nearbyMatchingText">
+                        Connect customers with available local collectors.
+                    </p>
+                </div>
+
+                <div class="why-card">
+                    <span>🤝</span>
+                    <h3 data-i18n="flexiblePickups">Flexible Pickups</h3>
+                    <p data-i18n="flexiblePickupsText">
+                        Choose individual pickups or suitable pooled trips.
+                    </p>
+                </div>
+
+                <div class="why-card">
+                    <span>🌐</span>
+                    <h3 data-i18n="multipleLanguages">Multiple Languages</h3>
+                    <p data-i18n="multipleLanguagesText">
+                        Make the platform accessible to more Indian users.
+                    </p>
+                </div>
+
+                <div class="why-card">
+                    <span>📱</span>
+                    <h3 data-i18n="lowData">Low Data Usage</h3>
+                    <p data-i18n="lowDataText">
+                        Designed to minimise unnecessary internet consumption.
+                    </p>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- CUSTOMER DASHBOARD -->
+
+        <section id="customer-dashboard" class="dashboard">
+
+            <div class="dashboard-header">
+
+                <div>
+                    <span class="dashboard-tag" data-i18n="customerPanel">
+                        CUSTOMER PANEL
+                    </span>
+
+                    <h1 data-i18n="customerTitle">
+                        Welcome to ScrapConnect!
+                    </h1>
+
+                    <p data-i18n="customerWelcome">
+                        Turn your recyclable waste into something valuable.
+                    </p>
+                </div>
+
+                <button class="back-btn"
+                    onclick="goHome()"
+                    data-i18n="backHome">
+                    ← Back to Home
+                </button>
+
+            </div>
+
+
+            <div class="dashboard-grid">
+
+                <!-- PICKUP REQUEST FORM -->
+
+                <div class="request-card">
+
+                    <h2 data-i18n="schedulePickup">
+                        Schedule a Scrap Pickup
+                    </h2>
+
+                    <p class="card-description" data-i18n="requestDescription">
+                        Tell us what you want to recycle.
+                    </p>
+
+
+                    <div class="materials-form-header">
+                        <label data-i18n="selectMaterialsLabel">
+                            Scrap Materials &amp; Approximate Weights
+                        </label>
+                    </div>
+
+                    <div id="material-rows" class="material-rows">
+                        <div class="material-row">
+                            <select class="material-select" aria-label="Scrap Material" data-i18n-aria-label="materialSelectAria">
+                                <option value="" data-i18n="chooseMaterial">
+                                    Choose material
+                                </option>
+                                <option value="Paper" data-i18n="paper">Paper</option>
+                                <option value="Cardboard" data-i18n="cardboard">Cardboard</option>
+                                <option value="Plastic" data-i18n="plastic">Plastic</option>
+                                <option value="Iron" data-i18n="iron">Iron</option>
+                                <option value="Metal" data-i18n="otherMetal">Other Metal</option>
+                            </select>
+
+                            <input type="number" class="weight-input"
+                                step="any" inputmode="decimal" placeholder="Weight (kg)" data-i18n-placeholder="weightPlaceholder" aria-label="Approximate Weight (kg)" data-i18n-aria-label="weightAria">
+
+                            <span class="row-estimate">—</span>
+
+                            <button type="button" class="remove-row-btn"
+                                onclick="removeMaterialRow(this)"
+                                title="Remove material"
+                                data-i18n-title="removeMaterialTitle"
+                                disabled>
+                                ✕
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="button" id="add-material-btn"
+                        class="add-material-btn"
+                        onclick="addMaterialRow()"
+                        data-i18n="addMaterialBtn">
+                        + Add Another Material
+                    </button>
+
+
+                    <label for="location" data-i18n="locationLabel">
+                        Pickup Location
+                    </label>
+
+                    <input type="text" id="location"
+                        placeholder="Enter your area or locality"
+                        data-i18n-placeholder="locationPlaceholder">
+
+
+                    <label for="landmark" data-i18n="landmarkLabel">
+                        Nearby Landmark
+                    </label>
+
+                    <input type="text" id="landmark"
+                        placeholder="Enter a nearby landmark"
+                        data-i18n-placeholder="landmarkPlaceholder">
+
+
+                    <div class="coords-box">
+                        <label data-i18n="pickupCoordsLabel">
+                            Pickup GPS Location (for 1 km radius matching)
+                        </label>
+
+                        <button type="button" id="customer-gps-btn"
+                            class="gps-btn"
+                            onclick="captureCustomerGps()"
+                            data-i18n="useGpsBtn">
+                            📍 Use Current Location (GPS)
+                        </button>
+
+                        <small id="customer-gps-status" class="coords-status"></small>
+                    </div>
+
+
+                    <div id="payout-preview" class="payout-preview">
+                        <div class="payout-preview-top">
+                            <span data-i18n="payoutPreviewLabel">Estimated Payout</span>
+                            <strong id="payout-amount">—</strong>
+                        </div>
+                        <p id="payout-breakdown" class="payout-breakdown" data-i18n="payoutPrompt">
+                            Select a material and enter weight to see an estimate.
+                        </p>
+                        <p id="payout-capacity-note" class="payout-capacity-note"></p>
+                        <p class="payout-disclaimer" data-i18n="payoutDisclaimer">
+                            Illustrative estimate only. Final amount depends on actual weighing and material quality.
+                        </p>
+                    </div>
+
+
+                    <button id="submit-request-btn"
+                        class="submit-btn"
+                        onclick="submitRequest()"
+                        data-i18n="submitRequest">
+                        Request Scrap Pickup →
+                    </button>
+
+                    <p id="request-message"></p>
+
+                </div>
+
+
+                <!-- SCRAP PRICES -->
+
+                <div class="price-card">
+
+                    <h2 data-i18n="scrapPrices">
+                        Today's Estimated Scrap Prices
+                    </h2>
+
+                    <p class="card-description" data-i18n="samplePrices">
+                        Illustrative demo prices per kg.
+                    </p>
+
+                    <div class="price-item">
+                        <span>📰 <span data-i18n="paper">Paper</span></span>
+                        <strong>₹12/<span data-i18n="kgUnit">kg</span></strong>
+                    </div>
+
+                    <div class="price-item">
+                        <span>📦 <span data-i18n="cardboard">Cardboard</span></span>
+                        <strong>₹8/<span data-i18n="kgUnit">kg</span></strong>
+                    </div>
+
+                    <div class="price-item">
+                        <span>🥤 <span data-i18n="plastic">Plastic</span></span>
+                        <strong>₹15/<span data-i18n="kgUnit">kg</span></strong>
+                    </div>
+
+                    <div class="price-item">
+                        <span>🔩 <span data-i18n="iron">Iron</span></span>
+                        <strong>₹25/<span data-i18n="kgUnit">kg</span></strong>
+                    </div>
+
+                    <div class="price-item">
+                        <span>⚙️ <span data-i18n="otherMetal">Other Metal</span></span>
+                        <strong>₹30/<span data-i18n="kgUnit">kg</span></strong>
+                    </div>
+
+                    <div class="price-note" data-i18n="priceNote">
+                        These are sample prices for demonstration.
+                        Final prices depend on material quality and weight.
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- CUSTOMER REQUEST TRACKING -->
+
+            <div class="customer-requests-section">
+
+                <div class="nearby-heading">
+
+                    <span class="dashboard-tag" data-i18n="requestTrackerTag">
+                        REQUEST TRACKER
+                    </span>
+
+                    <h2 data-i18n="yourRequests">
+                        My Pickup Requests
+                    </h2>
+
+                </div>
+
+                <div id="customer-requests">
+
+                    <div class="empty-requests">
+
+                        <span>📭</span>
+
+                        <h3 data-i18n="noRequests">
+                            No Pickup Requests Yet
+                        </h3>
+
+                        <p data-i18n="customerNoRequests">
+                            Your submitted pickup requests and status updates will appear here.
+                        </p>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- COLLECTOR DASHBOARD -->
+
+        <section id="collector-dashboard" class="dashboard">
+
+            <div class="dashboard-header">
+
+                <div>
+                    <span class="dashboard-tag" data-i18n="collectorPanel">
+                        COLLECTOR PANEL
+                    </span>
+
+                    <h1 data-i18n="collectorTitle">
+                        Welcome, Collector!
+                    </h1>
+
+                    <p data-i18n="collectorWelcome">
+                        Find nearby scrap pickup opportunities.
+                    </p>
+                </div>
+
+                <button class="back-btn"
+                    onclick="goHome()"
+                    data-i18n="backHome">
+                    ← Back to Home
+                </button>
+
+            </div>
+
+
+            <!-- AVAILABILITY -->
+
+            <div class="collector-status-card">
+
+                <div>
+                    <h2 data-i18n="availability">
+                        My Availability
+                    </h2>
+
+                    <p data-i18n="availabilityDescription">
+                        Let nearby customers know when you are available.
+                    </p>
+                </div>
+
+                <button id="availability-btn"
+                    class="availability-btn"
+                    onclick="toggleAvailability()"
+                    data-i18n="goOnline">
+                    Go Online
+                </button>
+
+            </div>
+
+
+            <!-- COLLECTOR INFORMATION -->
+
+            <div class="collector-info-grid">
+
+                <div class="collector-info-card">
+                    <span>🚚</span>
+                    <h3 data-i18n="vehicleCapacity">Vehicle Capacity</h3>
+                    <p>40 <span data-i18n="kgUnit">kg</span></p>
+                    <small id="capacity-status" class="capacity-sub">0 kg / 40 kg loaded</small>
+                </div>
+
+                <div class="collector-info-card">
+                    <span>📍</span>
+                    <h3 data-i18n="serviceBaseTitle">Service-Base Location</h3>
+                    <p id="collector-base-display" data-i18n="baseNotSetShort">Not Set</p>
+                    <small class="capacity-sub" data-i18n="radiusMatchingNote">1 km Haversine radius matching</small>
+                </div>
+
+                <div class="collector-info-card">
+                    <span>📦</span>
+                    <h3 data-i18n="pickupRequests">Pickup Requests</h3>
+                    <p id="request-count">0 Available</p>
+                </div>
+
+            </div>
+
+
+            <!-- SERVICE-BASE LOCATION -->
+
+            <div id="collector-base-section" class="collector-base-card">
+
+                <div class="collector-base-header">
+                    <div>
+                        <h2 data-i18n="serviceBaseTitle">
+                            Service-Base Location
+                        </h2>
+                        <p data-i18n="serviceBaseSubtitle">
+                            Set a fixed base location to view customer requests within a 1 km radius.
+                        </p>
+                    </div>
+                </div>
+
+                <div id="collector-base-saved-view" class="collector-base-saved" style="display: none;">
+                    <div class="collector-base-summary-wrap">
+                        <strong id="collector-base-summary"></strong>
+                    </div>
+                    <button type="button" id="edit-base-btn"
+                        class="action-btn clear-pool-btn"
+                        onclick="editCollectorBase()"
+                        data-i18n="editBaseBtn">
+                        Edit Base Location
+                    </button>
+                </div>
+
+                <div id="collector-base-form" class="collector-base-form">
+                    <div class="base-form-grid">
+                        <div class="coord-field base-label-field">
+                            <label for="collector-base-label" data-i18n="baseLabelInput">Base Area / Location Label</label>
+                            <input type="text" id="collector-base-label"
+                                placeholder="e.g. Adajan Depot"
+                                data-i18n-placeholder="baseLabelPlaceholder">
+                        </div>
+                    </div>
+
+                    <div class="base-form-actions">
+                        <button type="button" id="collector-gps-btn"
+                            class="gps-btn"
+                            onclick="captureCollectorGps()"
+                            data-i18n="useGpsBtn">
+                            📍 Use Current Location (GPS)
+                        </button>
+
+                        <button type="button" id="save-base-btn"
+                            class="action-btn accept-btn"
+                            onclick="saveCollectorBaseLocation()"
+                            data-i18n="saveBaseBtn">
+                            Save Base Location
+                        </button>
+
+                        <button type="button" id="cancel-base-edit-btn"
+                            class="action-btn clear-pool-btn"
+                            onclick="cancelEditCollectorBase()"
+                            data-i18n="cancelBaseEditBtn"
+                            style="display: none;">
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+
+                <p id="collector-base-status" class="coords-status"></p>
+
+            </div>
+
+
+            <!-- PLANNED TRIPS -->
+
+            <div id="collector-trips-section" class="nearby-section collector-trips-section">
+
+                <div class="nearby-heading">
+
+                    <span class="dashboard-tag" data-i18n="plannedTripsTag">
+                        PLANNED TRIPS
+                    </span>
+
+                    <h2 data-i18n="plannedTripsTitle">
+                        My Planned Pickup Trips
+                    </h2>
+
+                </div>
+
+                <div id="collector-trips"></div>
+
+            </div>
+
+
+            <!-- NEARBY REQUESTS -->
+
+            <div class="nearby-section">
+
+                <div class="nearby-heading">
+
+                    <span class="dashboard-tag" data-i18n="pickupOpportunities">
+                        PICKUP OPPORTUNITIES
+                    </span>
+
+                    <h2 data-i18n="nearbyRequests">
+                        Nearby Requests
+                    </h2>
+
+                </div>
+
+                <div id="pooled-trip-bar" class="pooled-trip-bar" style="display: none;">
+                    <div class="pooled-trip-info">
+                        <strong id="pooled-trip-summary">0 selected</strong>
+                        <small id="pooled-trip-status" data-i18n="pooledBatchNote">
+                            Creating a planned trip accepts the selected requests together in stop order (route mapping/ETAs pending).
+                        </small>
+                    </div>
+                    <div class="pooled-trip-actions">
+                        <button type="button" id="accept-pooled-btn"
+                            class="action-btn accept-btn"
+                            onclick="acceptPooledRequests()"
+                            data-i18n="acceptPooledBtn">
+                            Create Planned Trip
+                        </button>
+                        <button type="button"
+                            class="action-btn clear-pool-btn"
+                            onclick="clearPoolSelection()"
+                            data-i18n="clearSelectionBtn">
+                            Clear
+                        </button>
+                    </div>
+                </div>
+
+                <p id="collector-feedback" class="collector-feedback"></p>
+
+                <div id="collector-requests">
+
+                    <div class="empty-requests">
+
+                        <span>📭</span>
+
+                        <h3 data-i18n="noRequests">
+                            No Pickup Requests Yet
+                        </h3>
+
+                        <p data-i18n="newRequests">
+                            New nearby requests will appear here.
+                        </p>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- FOOTER -->
+
+    <footer>
+        <p data-i18n="footerText">© 2026 ScrapConnect | Making Recycling Easier 🌱</p>
+    </footer>
+
+
+    <script src="script.js"></script>
+
+</body>
+</html>
