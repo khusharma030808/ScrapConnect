@@ -1,6 +1,6 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 
 <head>
     <meta charset="UTF-8">
@@ -25,7 +25,7 @@
         <div class="language-box">
             <select id="language">
                 <option value="en">English</option>
-                <option value="hi">हिन्दी</option>
+                <option value="hi" selected>हिन्दी</option>
                 <option value="gu">ગુજરાતી</option>
                 <option value="mr">मराठी</option>
                 <option value="pa">ਪੰਜਾਬੀ</option>
@@ -114,6 +114,26 @@
                             </button>
                             <button type="button" id="change-phone-role-btn" class="action-btn clear-pool-btn" onclick="resetDemoOtpStep()" data-i18n="changePhoneRoleBtn">
                                 Change Number / Role
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="demo-entry-panel" class="demo-entry-panel">
+                        <span class="demo-entry-tag" data-i18n="demoEntryTag">COMPETITION SANDBOX</span>
+                        <button type="button" id="enter-demo-mode-btn" class="secondary-btn demo-entry-btn" onclick="toggleDemoLoginMode(true)" data-i18n="demoEntryBtn">
+                            🏆 Enter Competition Demo Mode
+                        </button>
+                    </div>
+
+                    <div id="demo-mode-otp-box" class="demo-mode-otp-box" style="display: none;">
+                        <strong data-i18n="demoPreviewTitle">Competition Demo Mode Ready</strong>
+                        <p data-i18n="demoPreviewDesc">Explore Customer and Collector flows using 3 isolated sample requests in temporary session storage. Normal OTP and saved records remain untouched.</p>
+                        <div class="demo-mode-otp-actions">
+                            <button type="button" id="demo-otp-skip-btn" class="primary-btn auth-submit-btn" onclick="skipDemoOtpLogin()" data-i18n="demoOtpSkipBtn">
+                                Skip OTP &amp; Open Demo Dashboard →
+                            </button>
+                            <button type="button" id="exit-demo-preview-btn" class="action-btn clear-pool-btn" onclick="toggleDemoLoginMode(false)" data-i18n="demoExitPreviewBtn">
+                                Back to Normal OTP Login
                             </button>
                         </div>
                     </div>
@@ -357,6 +377,24 @@
 
             </div>
 
+            <div id="customer-demo-banner" class="demo-active-banner" style="display: none;">
+                <div class="demo-active-info">
+                    <span class="dashboard-tag demo-banner-tag" data-i18n="demoBannerTag">COMPETITION DEMO MODE</span>
+                    <p data-i18n="demoBannerNotice">Isolated session-only sandbox with sample data. Saved records are untouched.</p>
+                </div>
+                <div class="demo-banner-actions">
+                    <button type="button" id="customer-demo-switch-btn" class="action-btn start-pickup-btn" onclick="switchDemoRole('collector')" data-i18n="demoSwitchToCollectorBtn">
+                        Switch to Demo Collector
+                    </button>
+                    <button type="button" id="customer-demo-reset-btn" class="action-btn release-btn" onclick="resetDemoSessionData()" data-i18n="demoResetBtn">
+                        Reset Demo Data
+                    </button>
+                    <button type="button" id="customer-demo-exit-btn" class="action-btn reject-btn" onclick="exitDemoMode()" data-i18n="demoExitBtn">
+                        Exit Demo Mode
+                    </button>
+                </div>
+            </div>
+
 
             <div class="dashboard-grid">
 
@@ -374,8 +412,8 @@
 
 
                     <div class="materials-form-header">
-                        <label data-i18n="selectMaterialsLabel">
-                            Scrap Materials &amp; Approximate Weights
+                        <label data-i18n="selectMaterialsOnlyLabel">
+                            Select Scrap Materials
                         </label>
                     </div>
 
@@ -391,9 +429,6 @@
                                 <option value="Iron" data-i18n="iron">Iron</option>
                                 <option value="Metal" data-i18n="otherMetal">Other Metal</option>
                             </select>
-
-                            <input type="number" class="weight-input"
-                                step="any" inputmode="decimal" placeholder="Weight (kg)" data-i18n-placeholder="weightPlaceholder" aria-label="Approximate Weight (kg)" data-i18n-aria-label="weightAria">
 
                             <span class="row-estimate">—</span>
 
@@ -415,13 +450,45 @@
                     </button>
 
 
+                    <div class="coords-box">
+                        <label data-i18n="pickupCoordsLabel">
+                            Pickup GPS Location (for 1 km radius matching)
+                        </label>
+
+                        <div class="gps-actions-row">
+                            <button type="button" id="customer-gps-btn"
+                                class="gps-btn"
+                                onclick="captureCustomerGps()"
+                                data-i18n="useGpsBtn">
+                                📍 Use Current Location (GPS)
+                            </button>
+
+                            <button type="button" id="customer-gps-retry-btn"
+                                class="gps-btn gps-retry-btn"
+                                onclick="captureCustomerGps()"
+                                data-i18n="retryGpsBtn"
+                                style="display: none;">
+                                🔄 Retry GPS Location
+                            </button>
+                        </div>
+
+                        <small id="customer-gps-status" class="coords-status"></small>
+                    </div>
+
+
+                    <p id="customer-address-lock-note" class="address-lock-note" data-i18n="addressLockedHint">
+                        Capture your current GPS location above first to unlock address and landmark fields.
+                    </p>
+
+
                     <label for="location" data-i18n="locationLabel">
                         Pickup Location
                     </label>
 
                     <input type="text" id="location"
                         placeholder="Enter your area or locality"
-                        data-i18n-placeholder="locationPlaceholder">
+                        data-i18n-placeholder="locationPlaceholder"
+                        disabled>
 
 
                     <label for="landmark" data-i18n="landmarkLabel">
@@ -430,28 +497,13 @@
 
                     <input type="text" id="landmark"
                         placeholder="Enter a nearby landmark"
-                        data-i18n-placeholder="landmarkPlaceholder">
-
-
-                    <div class="coords-box">
-                        <label data-i18n="pickupCoordsLabel">
-                            Pickup GPS Location (for 1 km radius matching)
-                        </label>
-
-                        <button type="button" id="customer-gps-btn"
-                            class="gps-btn"
-                            onclick="captureCustomerGps()"
-                            data-i18n="useGpsBtn">
-                            📍 Use Current Location (GPS)
-                        </button>
-
-                        <small id="customer-gps-status" class="coords-status"></small>
-                    </div>
+                        data-i18n-placeholder="landmarkPlaceholder"
+                        disabled>
 
 
                     <div class="address-confirm-wrap">
                         <label class="address-confirm-label" for="customer-address-confirm">
-                            <input type="checkbox" id="customer-address-confirm">
+                            <input type="checkbox" id="customer-address-confirm" disabled>
                             <span data-i18n="addressConfirmLabel">
                                 I confirm the entered area and landmark correspond to the captured GPS location.
                             </span>
@@ -464,15 +516,15 @@
 
                     <div id="payout-preview" class="payout-preview">
                         <div class="payout-preview-top">
-                            <span data-i18n="payoutPreviewLabel">Estimated Payout</span>
-                            <strong id="payout-amount">—</strong>
+                            <span data-i18n="weighingNoticeTitle">Pricing &amp; Weighing</span>
+                            <strong id="payout-amount" data-i18n="weighedAtPickupBadge">Weighed at Pickup</strong>
                         </div>
-                        <p id="payout-breakdown" class="payout-breakdown" data-i18n="payoutPrompt">
-                            Select a material and enter weight to see an estimate.
+                        <p id="payout-breakdown" class="payout-breakdown" data-i18n="weighingNoticePrompt">
+                            Select one or more scrap materials above. Your collector will weigh the scrap at the pickup location to calculate the final payout.
                         </p>
                         <p id="payout-capacity-note" class="payout-capacity-note"></p>
-                        <p class="payout-disclaimer" data-i18n="payoutDisclaimer">
-                            Illustrative estimate only. Final amount depends on actual weighing and material quality.
+                        <p class="payout-disclaimer" data-i18n="weighingNoticeDisclaimer">
+                            No total payout is estimated upfront. Final payment depends on actual measured weight, today's per-kg rates, and material quality.
                         </p>
                     </div>
 
@@ -606,294 +658,391 @@
 
             </div>
 
-
-            <!-- AVAILABILITY -->
-
-            <div class="collector-status-card">
-
-                <div>
-                    <h2 data-i18n="availability">
-                        My Availability
-                    </h2>
-
-                    <p data-i18n="availabilityDescription">
-                        Let nearby customers know when you are available.
-                    </p>
+            <div id="collector-demo-banner" class="demo-active-banner" style="display: none;">
+                <div class="demo-active-info">
+                    <span class="dashboard-tag demo-banner-tag" data-i18n="demoBannerTag">COMPETITION DEMO MODE</span>
+                    <p data-i18n="demoBannerNotice">Isolated session-only sandbox with sample data. Saved records are untouched.</p>
                 </div>
+                <div class="demo-banner-actions">
+                    <button type="button" id="collector-demo-switch-btn" class="action-btn start-pickup-btn" onclick="switchDemoRole('customer')" data-i18n="demoSwitchToCustomerBtn">
+                        Switch to Demo Customer
+                    </button>
+                    <button type="button" id="collector-demo-reset-btn" class="action-btn release-btn" onclick="resetDemoSessionData()" data-i18n="demoResetBtn">
+                        Reset Demo Data
+                    </button>
+                    <button type="button" id="collector-demo-exit-btn" class="action-btn reject-btn" onclick="exitDemoMode()" data-i18n="demoExitBtn">
+                        Exit Demo Mode
+                    </button>
+                </div>
+            </div>
 
-                <button id="availability-btn"
-                    class="availability-btn"
-                    onclick="toggleAvailability()"
-                    data-i18n="goOnline">
-                    Go Online
+
+            <!-- COLLECTOR NAVIGATION TABS -->
+
+            <nav id="collector-subnav" class="collector-subnav" role="tablist" aria-label="Collector sections">
+                <button type="button" id="collector-tab-home" class="collector-subnav-btn active" role="tab" aria-selected="true" onclick="switchCollectorSection('home')">
+                    <span>🏠</span>
+                    <span data-i18n="collectorTabHome">Home</span>
                 </button>
-
-            </div>
-
-
-            <!-- COLLECTOR INFORMATION -->
-
-            <div class="collector-info-grid">
-
-                <div class="collector-info-card">
-                    <span>🚚</span>
-                    <h3 data-i18n="vehicleCapacity">Vehicle Capacity</h3>
-                    <p>40 <span data-i18n="kgUnit">kg</span></p>
-                    <small id="capacity-status" class="capacity-sub">0 kg / 40 kg loaded</small>
-                </div>
-
-                <div class="collector-info-card">
-                    <span>📍</span>
-                    <h3 data-i18n="serviceBaseTitle">Service-Base Location</h3>
-                    <p id="collector-base-display" data-i18n="baseNotSetShort">Not Set</p>
-                    <small class="capacity-sub" data-i18n="radiusMatchingNote">1 km Haversine radius matching</small>
-                </div>
-
-                <div class="collector-info-card">
-                    <span>📦</span>
-                    <h3 data-i18n="pickupRequests">Pickup Requests</h3>
-                    <p id="request-count">0 Available</p>
-                </div>
-
-            </div>
+                <button type="button" id="collector-tab-live" class="collector-subnav-btn" role="tab" aria-selected="false" onclick="switchCollectorSection('live')">
+                    <span id="collector-live-dot" class="collector-live-dot offline"></span>
+                    <span data-i18n="collectorTabLive">Go Online</span>
+                    <span id="collector-live-badge" class="collector-tab-badge"></span>
+                </button>
+                <button type="button" id="collector-tab-history" class="collector-subnav-btn" role="tab" aria-selected="false" onclick="switchCollectorSection('history')">
+                    <span>📜</span>
+                    <span data-i18n="collectorTabHistory">History</span>
+                    <span id="collector-history-badge" class="collector-tab-badge"></span>
+                </button>
+            </nav>
 
 
-            <!-- SERVICE-BASE LOCATION -->
+            <!-- INCOMING REQUEST POPUP -->
 
-            <div id="collector-base-section" class="collector-base-card">
+            <div id="incoming-request-popup" class="incoming-popup-card" style="display: none;" role="status" aria-live="polite"></div>
 
-                <div class="collector-base-header">
+
+            <!-- SECTION 1: COLLECTOR HOME & SETUP -->
+
+            <div id="collector-view-home" class="collector-section-panel">
+
+                <div class="collector-home-cta-card">
                     <div>
-                        <h2 data-i18n="serviceBaseTitle">
-                            Service-Base Location
-                        </h2>
-                        <p data-i18n="serviceBaseSubtitle">
-                            Set a fixed base location to view customer requests within a 1 km radius.
-                        </p>
+                        <h2 data-i18n="collectorHomeCtaTitle">Ready to collect scrap?</h2>
+                        <p data-i18n="collectorHomeCtaDesc">Ensure your service-base GPS location is saved below, then open Go Online to start receiving nearby requests.</p>
                     </div>
-                </div>
-
-                <div id="collector-base-saved-view" class="collector-base-saved" style="display: none;">
-                    <div class="collector-base-summary-wrap">
-                        <strong id="collector-base-summary"></strong>
-                    </div>
-                    <button type="button" id="edit-base-btn"
-                        class="action-btn clear-pool-btn"
-                        onclick="editCollectorBase()"
-                        data-i18n="editBaseBtn">
-                        Edit Base Location
+                    <button type="button" id="collector-open-live-btn" class="primary-btn collector-open-live-btn" onclick="switchCollectorSection('live')" data-i18n="collectorOpenLiveBtn">
+                        Go Online &amp; View Pickups →
                     </button>
                 </div>
 
-                <div id="collector-base-form" class="collector-base-form">
-                    <div class="base-form-grid">
-                        <div class="coord-field base-label-field">
-                            <label for="collector-base-label" data-i18n="baseLabelInput">Base Area / Location Label</label>
-                            <input type="text" id="collector-base-label"
-                                placeholder="e.g. Adajan Depot"
-                                data-i18n-placeholder="baseLabelPlaceholder">
+                <!-- COLLECTOR INFORMATION -->
+
+                <div class="collector-info-grid">
+
+                    <div class="collector-info-card">
+                        <span>🚚</span>
+                        <h3 data-i18n="vehicleCapacity">Vehicle Capacity</h3>
+                        <p>40 <span data-i18n="kgUnit">kg</span></p>
+                        <small id="capacity-status" class="capacity-sub">0 kg / 40 kg loaded</small>
+                    </div>
+
+                    <div class="collector-info-card">
+                        <span>📍</span>
+                        <h3 data-i18n="serviceBaseTitle">Service-Base Location</h3>
+                        <p id="collector-base-display" data-i18n="baseNotSetShort">Not Set</p>
+                        <small class="capacity-sub" data-i18n="radiusMatchingNote">1 km Haversine radius matching</small>
+                    </div>
+
+                    <div class="collector-info-card">
+                        <span>📦</span>
+                        <h3 data-i18n="pickupRequests">Pickup Requests</h3>
+                        <p id="request-count">0 Available</p>
+                    </div>
+
+                </div>
+
+
+                <!-- SERVICE-BASE LOCATION -->
+
+                <div id="collector-base-section" class="collector-base-card">
+
+                    <div class="collector-base-header">
+                        <div>
+                            <h2 data-i18n="serviceBaseTitle">
+                                Service-Base Location
+                            </h2>
+                            <p data-i18n="serviceBaseSubtitle">
+                                Set a fixed base location to view customer requests within a 1 km radius.
+                            </p>
                         </div>
                     </div>
 
-                    <div class="base-form-actions">
-                        <button type="button" id="collector-gps-btn"
-                            class="gps-btn"
-                            onclick="captureCollectorGps()"
-                            data-i18n="useGpsBtn">
-                            📍 Use Current Location (GPS)
-                        </button>
-
-                        <button type="button" id="save-base-btn"
-                            class="action-btn accept-btn"
-                            onclick="saveCollectorBaseLocation()"
-                            data-i18n="saveBaseBtn">
-                            Save Base Location
-                        </button>
-
-                        <button type="button" id="cancel-base-edit-btn"
+                    <div id="collector-base-saved-view" class="collector-base-saved" style="display: none;">
+                        <div class="collector-base-summary-wrap">
+                            <strong id="collector-base-summary"></strong>
+                        </div>
+                        <button type="button" id="edit-base-btn"
                             class="action-btn clear-pool-btn"
-                            onclick="cancelEditCollectorBase()"
-                            data-i18n="cancelBaseEditBtn"
-                            style="display: none;">
-                            Cancel
+                            onclick="editCollectorBase()"
+                            data-i18n="editBaseBtn">
+                            Edit Base Location
                         </button>
                     </div>
-                </div>
 
-                <p id="collector-base-status" class="coords-status"></p>
+                    <div id="collector-base-form" class="collector-base-form">
+                        <div class="base-form-grid">
+                            <div class="coord-field base-label-field">
+                                <label for="collector-base-label">
+                                    <span data-i18n="baseLabelInput">Base Area / Location Label</span>
+                                    <span class="field-optional-tag" data-i18n="optionalTag">(Optional)</span>
+                                </label>
+                                <input type="text" id="collector-base-label"
+                                    placeholder="e.g. Adajan Depot"
+                                    data-i18n-placeholder="baseLabelPlaceholder">
+                            </div>
+                        </div>
+
+                        <div class="base-form-actions">
+                            <button type="button" id="collector-gps-btn"
+                                class="gps-btn"
+                                onclick="captureCollectorGps()"
+                                data-i18n="useGpsBtn">
+                                📍 Use Current Location (GPS)
+                            </button>
+
+                            <span class="field-required-tag" data-i18n="requiredGpsNote">Required for 1 km matching</span>
+
+                            <button type="button" id="save-base-btn"
+                                class="action-btn accept-btn"
+                                onclick="saveCollectorBaseLocation()"
+                                data-i18n="saveBaseBtn">
+                                Save Base Location
+                            </button>
+
+                            <button type="button" id="cancel-base-edit-btn"
+                                class="action-btn clear-pool-btn"
+                                onclick="cancelEditCollectorBase()"
+                                data-i18n="cancelBaseEditBtn"
+                                style="display: none;">
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+
+                    <p id="collector-base-status" class="coords-status"></p>
+
+                </div>
 
             </div>
 
 
-            <!-- NEARBY REQUESTS -->
+            <!-- SECTION 2: GO ONLINE, NEARBY REQUESTS & PLANNED TRIPS -->
 
-            <div class="nearby-section">
+            <div id="collector-view-live" class="collector-section-panel" style="display: none;">
 
-                <div class="nearby-heading">
+                <!-- PROMINENT AVAILABILITY HERO CARD -->
 
-                    <span class="dashboard-tag" data-i18n="pickupOpportunities">
-                        PICKUP OPPORTUNITIES
-                    </span>
+                <div class="collector-status-card collector-status-hero">
 
-                    <h2 data-i18n="nearbyRequests">
-                        Nearby Requests
-                    </h2>
-
-                </div>
-
-                <div id="pooled-trip-bar" class="pooled-trip-bar" style="display: none;">
-                    <div class="pooled-trip-info">
-                        <strong id="pooled-trip-summary">0 selected</strong>
-                        <small id="pooled-trip-status" data-i18n="pooledBatchNote">
-                            Creating a planned trip accepts the selected requests together in stop order (route mapping/ETAs pending).
-                        </small>
-                    </div>
-                    <div class="pooled-trip-actions">
-                        <button type="button" id="accept-pooled-btn"
-                            class="action-btn accept-btn"
-                            onclick="acceptPooledRequests()"
-                            data-i18n="acceptPooledBtn">
-                            Create Planned Trip
-                        </button>
-                        <button type="button"
-                            class="action-btn clear-pool-btn"
-                            onclick="clearPoolSelection()"
-                            data-i18n="clearSelectionBtn">
-                            Clear
-                        </button>
-                    </div>
-                </div>
-
-                <p id="collector-feedback" class="collector-feedback"></p>
-
-                <div id="collector-requests">
-
-                    <div class="empty-requests">
-
-                        <span>📭</span>
-
-                        <h3 data-i18n="noRequests">
-                            No Pickup Requests Yet
-                        </h3>
-
-                        <p data-i18n="newRequests">
-                            New nearby requests will appear here.
+                    <div class="collector-status-hero-info">
+                        <span id="collector-live-status-pill" class="collector-live-status-pill offline" data-i18n="collectorStatusOfflineBadge">
+                            OFFLINE • Not Visible to Customers
+                        </span>
+                        <h2 data-i18n="availability">
+                            My Availability
+                        </h2>
+                        <p data-i18n="availabilityDescription">
+                            Let nearby customers know when you are available.
                         </p>
-
+                        <div class="collector-live-chips">
+                            <span id="collector-live-base-chip" class="collector-live-chip"></span>
+                            <span id="collector-live-load-chip" class="collector-live-chip"></span>
+                        </div>
                     </div>
 
-                </div>
-
-            </div>
-
-
-            <!-- PLANNED TRIPS -->
-
-            <div id="collector-trips-section" class="nearby-section collector-trips-section">
-
-                <div class="nearby-heading">
-
-                    <span class="dashboard-tag" data-i18n="plannedTripsTag">
-                        PLANNED TRIPS
-                    </span>
-
-                    <h2 data-i18n="plannedTripsTitle">
-                        My Planned Pickup Trips
-                    </h2>
+                    <button id="availability-btn"
+                        class="availability-btn availability-btn-prominent"
+                        onclick="toggleAvailability()"
+                        data-i18n="goOnline">
+                        Go Online
+                    </button>
 
                 </div>
 
-                <div id="collector-trips"></div>
 
-            </div>
+                <!-- LIVE SECTION SUB-FILTER -->
+
+                <div class="collector-live-filter-bar">
+                    <button type="button" id="live-filter-all" class="live-filter-pill active" onclick="setCollectorLiveSubView('all')" data-i18n="liveSubFilterAll">
+                        All Active
+                    </button>
+                    <button type="button" id="live-filter-nearby" class="live-filter-pill" onclick="setCollectorLiveSubView('nearby')" data-i18n="liveSubFilterNearby">
+                        Nearby Requests
+                    </button>
+                    <button type="button" id="live-filter-trips" class="live-filter-pill" onclick="setCollectorLiveSubView('trips')" data-i18n="liveSubFilterTrips">
+                        Planned Trips
+                    </button>
+                </div>
 
 
-            <!-- COLLECTION HISTORY -->
+                <!-- NEARBY REQUESTS -->
 
-            <div id="collector-history-section" class="nearby-section collector-history-section">
+                <div id="collector-nearby-section" class="nearby-section">
 
-                <div class="history-header-row">
                     <div class="nearby-heading">
-                        <span class="dashboard-tag" data-i18n="collectionHistoryTag">
-                            COLLECTION HISTORY
+
+                        <span class="dashboard-tag" data-i18n="pickupOpportunities">
+                            PICKUP OPPORTUNITIES
                         </span>
 
-                        <h2 data-i18n="collectionHistoryTitle">
-                            Completed Pickups &amp; Payments
+                        <h2 data-i18n="nearbyRequests">
+                            Nearby Requests
                         </h2>
+
                     </div>
 
-                    <div class="history-filter-wrap">
-                        <label for="history-payment-filter" data-i18n="historyFilterLabel">Filter</label>
-                        <select id="history-payment-filter" onchange="renderCollectorHistory()">
-                            <option value="all" data-i18n="historyFilterAll">All Completed</option>
-                            <option value="paid" data-i18n="paymentPaid">Paid</option>
-                            <option value="pending" data-i18n="paymentPending">Pending</option>
-                            <option value="legacy" data-i18n="historyFilterLegacy">Historical Estimates</option>
-                        </select>
+                    <div id="pooled-trip-bar" class="pooled-trip-bar" style="display: none;">
+                        <div class="pooled-trip-info">
+                            <strong id="pooled-trip-summary">0 selected</strong>
+                            <small id="pooled-trip-status" data-i18n="pooledBatchNote">
+                                Creating a planned trip accepts the selected requests together in stop order (route mapping/ETAs pending).
+                            </small>
+                        </div>
+                        <div class="pooled-trip-actions">
+                            <button type="button" id="accept-pooled-btn"
+                                class="action-btn accept-btn"
+                                onclick="acceptPooledRequests()"
+                                data-i18n="acceptPooledBtn">
+                                Create Planned Trip
+                            </button>
+                            <button type="button"
+                                class="action-btn clear-pool-btn"
+                                onclick="clearPoolSelection()"
+                                data-i18n="clearSelectionBtn">
+                                Clear
+                            </button>
+                        </div>
                     </div>
+
+                    <p id="collector-feedback" class="collector-feedback"></p>
+
+                    <div id="collector-requests">
+
+                        <div class="empty-requests">
+
+                            <span>📭</span>
+
+                            <h3 data-i18n="noRequests">
+                                No Pickup Requests Yet
+                            </h3>
+
+                            <p data-i18n="newRequests">
+                                New nearby requests will appear here.
+                            </p>
+
+                        </div>
+
+                    </div>
+
                 </div>
 
-                <div id="collector-history"></div>
+
+                <!-- PLANNED TRIPS -->
+
+                <div id="collector-trips-section" class="nearby-section collector-trips-section">
+
+                    <div class="nearby-heading">
+
+                        <span class="dashboard-tag" data-i18n="plannedTripsTag">
+                            PLANNED TRIPS
+                        </span>
+
+                        <h2 data-i18n="plannedTripsTitle">
+                            My Planned Pickup Trips
+                        </h2>
+
+                    </div>
+
+                    <div id="collector-trips"></div>
+
+                </div>
 
             </div>
 
 
-            <!-- EARNINGS & COLLECTION SUMMARY -->
+            <!-- SECTION 3: COLLECTION HISTORY & VERIFIED EARNINGS -->
 
-            <div id="collector-earnings-section" class="nearby-section collector-earnings-section">
+            <div id="collector-view-history" class="collector-section-panel" style="display: none;">
 
-                <div class="nearby-heading">
+                <!-- EARNINGS & COLLECTION SUMMARY -->
 
-                    <span class="dashboard-tag" data-i18n="earningsTag">
-                        EARNINGS SUMMARY
-                    </span>
+                <div id="collector-earnings-section" class="nearby-section collector-earnings-section">
 
-                    <h2 data-i18n="earningsSummaryTitle">
-                        Verified Earnings &amp; Collections
-                    </h2>
+                    <div class="nearby-heading">
+
+                        <span class="dashboard-tag" data-i18n="earningsTag">
+                            EARNINGS SUMMARY
+                        </span>
+
+                        <h2 data-i18n="earningsSummaryTitle">
+                            Verified Earnings &amp; Collections
+                        </h2>
+
+                    </div>
+
+                    <div class="earnings-grid">
+
+                        <div class="earnings-card">
+                            <span>💰</span>
+                            <h3 data-i18n="totalEarningsLabel">Total Earnings</h3>
+                            <p id="earnings-total">₹0</p>
+                            <small id="earnings-verified-note" class="capacity-sub" data-i18n="totalEarningsHint">Verified Paid + Pending</small>
+                        </div>
+
+                        <div class="earnings-card">
+                            <span>✅</span>
+                            <h3 data-i18n="paidAmountLabel">Paid Amount</h3>
+                            <p id="earnings-paid">₹0</p>
+                        </div>
+
+                        <div class="earnings-card">
+                            <span>⏳</span>
+                            <h3 data-i18n="pendingAmountLabel">Pending Amount</h3>
+                            <p id="earnings-pending">₹0</p>
+                        </div>
+
+                        <div class="earnings-card">
+                            <span>📅</span>
+                            <h3 data-i18n="todaysEarningsLabel">Today's Earnings</h3>
+                            <p id="earnings-today">₹0</p>
+                        </div>
+
+                        <div class="earnings-card">
+                            <span>⚖️</span>
+                            <h3 data-i18n="totalScrapCollectedLabel">Total Scrap Collected</h3>
+                            <p id="earnings-weight">0 <span data-i18n="kgUnit">kg</span></p>
+                        </div>
+
+                        <div class="earnings-card">
+                            <span>🧾</span>
+                            <h3 data-i18n="completedPickupsCountLabel">Completed Pickups</h3>
+                            <p id="earnings-count">0</p>
+                            <small id="earnings-legacy-note" class="capacity-sub"></small>
+                        </div>
+
+                    </div>
 
                 </div>
 
-                <div class="earnings-grid">
 
-                    <div class="earnings-card">
-                        <span>💰</span>
-                        <h3 data-i18n="totalEarningsLabel">Total Earnings</h3>
-                        <p id="earnings-total">₹0</p>
-                        <small id="earnings-verified-note" class="capacity-sub" data-i18n="totalEarningsHint">Verified Paid + Pending</small>
+                <!-- COLLECTION HISTORY -->
+
+                <div id="collector-history-section" class="nearby-section collector-history-section">
+
+                    <div class="history-header-row">
+                        <div class="nearby-heading">
+                            <span class="dashboard-tag" data-i18n="collectionHistoryTag">
+                                COLLECTION HISTORY
+                            </span>
+
+                            <h2 data-i18n="collectionHistoryTitle">
+                                Completed Pickups &amp; Payments
+                            </h2>
+                        </div>
+
+                        <div class="history-filter-wrap">
+                            <label for="history-payment-filter" data-i18n="historyFilterLabel">Filter</label>
+                            <select id="history-payment-filter" onchange="renderCollectorHistory()">
+                                <option value="all" data-i18n="historyFilterAll">All Completed</option>
+                                <option value="paid" data-i18n="paymentPaid">Paid</option>
+                                <option value="pending" data-i18n="paymentPending">Pending</option>
+                                <option value="legacy" data-i18n="historyFilterLegacy">Historical Estimates</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <div class="earnings-card">
-                        <span>✅</span>
-                        <h3 data-i18n="paidAmountLabel">Paid Amount</h3>
-                        <p id="earnings-paid">₹0</p>
-                    </div>
-
-                    <div class="earnings-card">
-                        <span>⏳</span>
-                        <h3 data-i18n="pendingAmountLabel">Pending Amount</h3>
-                        <p id="earnings-pending">₹0</p>
-                    </div>
-
-                    <div class="earnings-card">
-                        <span>📅</span>
-                        <h3 data-i18n="todaysEarningsLabel">Today's Earnings</h3>
-                        <p id="earnings-today">₹0</p>
-                    </div>
-
-                    <div class="earnings-card">
-                        <span>⚖️</span>
-                        <h3 data-i18n="totalScrapCollectedLabel">Total Scrap Collected</h3>
-                        <p id="earnings-weight">0 <span data-i18n="kgUnit">kg</span></p>
-                    </div>
-
-                    <div class="earnings-card">
-                        <span>🧾</span>
-                        <h3 data-i18n="completedPickupsCountLabel">Completed Pickups</h3>
-                        <p id="earnings-count">0</p>
-                        <small id="earnings-legacy-note" class="capacity-sub"></small>
-                    </div>
+                    <div id="collector-history"></div>
 
                 </div>
 

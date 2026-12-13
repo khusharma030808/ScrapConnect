@@ -13,7 +13,16 @@ const AUTH_SESSION_KEY = "scrapconnect_auth_session";
 const DEMO_OTP_PENDING_KEY = "scrapconnect_demo_otp_pending";
 const LEGACY_CUSTOMER_BACKUP_KEY = "scrapconnect_requests_legacy_backup_v1";
 const LEGACY_CUSTOMER_MIGRATED_KEY = "scrapconnect_legacy_customer_migrated";
+const DEMO_MODE_KEY = "scrapconnect_demo_mode";
+const DEMO_REQUESTS_KEY = "scrapconnect_demo_requests";
+const DEMO_TRIPS_KEY = "scrapconnect_demo_trips";
+const DEMO_COLLECTORS_KEY = "scrapconnect_demo_collectors";
+const DEMO_COLLECTOR_ID = "demo_collector_1";
+const DEMO_CUSTOMER_PHONE = "9000000001";
+const DEMO_COLLECTOR_PHONE = "9000000002";
 const DEFAULT_COLLECTOR_ID = "collector_1";
+const LANGUAGE_KEY = "scrapconnect_language";
+const DEFAULT_LANGUAGE = "hi";
 const MAX_CAPACITY_KG = 40;
 const MAX_RADIUS_KM = 1.0;
 const DEMO_OTP_TTL_MS = 5 * 60 * 1000;
@@ -38,6 +47,10 @@ const selectedPoolIds = new Set();
 let completingRequestId = null;
 let isFinalAmountManuallyEdited = false;
 let demoOtpCountdownIntervalId = null;
+let demoLoginEnabled = false;
+let collectorActiveSection = "home";
+let collectorLiveSubView = "all";
+const handledIncomingPopupIds = new Set();
 const pendingAuthState = {
     role: "customer",
     phone: "",
@@ -334,7 +347,67 @@ const translations = {
         authRoleGuardError: "Please log in with the matching role to perform this action.",
         authOwnershipError: "You can only modify requests belonging to your signed-in account.",
         otpCountdownLabel: "OTP expires in",
-        otpExpiredTimerLabel: "Expired"
+        otpExpiredTimerLabel: "Expired",
+        collectorTabHome: "Home",
+        collectorTabLive: "Go Online",
+        collectorTabHistory: "History",
+        collectorHomeCtaTitle: "Ready to collect scrap?",
+        collectorHomeCtaDesc: "Ensure your service-base GPS location is saved below, then open Go Online to start receiving nearby requests.",
+        collectorOpenLiveBtn: "Go Online & View Pickups →",
+        optionalTag: "(Optional)",
+        requiredGpsNote: "Required for 1 km matching",
+        defaultServiceBaseLabel: "GPS Service Base",
+        baseGpsRequiredMessage: "Please tap 'Use Current Location (GPS)' first to set your service-base location.",
+        collectorStatusOnlineBadge: "ONLINE • Receiving Nearby Requests",
+        collectorStatusOfflineBadge: "OFFLINE • Not Visible to Customers",
+        liveSubFilterAll: "All Active",
+        liveSubFilterNearby: "Nearby Requests",
+        liveSubFilterTrips: "Planned Trips",
+        incomingPopupTag: "NEW NEARBY REQUEST",
+        incomingPopupViewBtn: "View in Go Online",
+        incomingPopupDismissBtn: "Dismiss",
+        weightPendingPickupLabel: "Weight pending – measured at pickup",
+        selectMaterialsOnlyLabel: "Select Scrap Materials",
+        weighingNoticeTitle: "Pricing & Weighing",
+        weighedAtPickupBadge: "Weighed at Pickup",
+        weighingNoticePrompt: "Select one or more scrap materials above. Your collector will weigh the scrap at the pickup location to calculate the final payout.",
+        weighingNoticeDisclaimer: "No total payout is estimated upfront. Final payment depends on actual measured weight, today's per-kg rates, and material quality.",
+        addressLockedHint: "Capture your current GPS location above first to unlock address and landmark fields.",
+        addressUnlockedHint: "GPS location captured — you can now enter your pickup address and landmark.",
+        retryGpsBtn: "🔄 Retry GPS Location",
+        successUnweighed: "Your pickup request has been submitted! Your collector will weigh the scrap at the pickup location.",
+        unmatchedSavedNoBaseUnweighed: "Request saved on this device, but no collector service location is saved yet. Your collector will weigh it at pickup once matched nearby.",
+        unmatchedSavedNoOnlineUnweighed: "Request saved on this device, but no collector is currently online. It will appear for collectors once someone comes online nearby.",
+        unmatchedSavedNoEligibleUnweighed: "Request saved on this device, but no nearby collector within {maxRadius} {kmUnit} is currently available to take an unweighed pickup.",
+        feedbackActiveUnweighedLimit: "Cannot accept: you already have an active unweighed pickup. Please weigh and complete it before accepting another unweighed request.",
+        feedbackCapacityFullUnweighed: "Cannot accept: vehicle is already at {currentLoad} {kgUnit} / {max} {kgUnit} capacity.",
+        feedbackAcceptedUnweighed: "Pickup accepted! Weight will be measured at pickup (complete it before accepting another unweighed request).",
+        pooledUnweighedLimitError: "Only one unweighed pickup is allowed at a time (including active pickups and selected trip stops).",
+        unweighedActiveLoadNote: "+ unweighed pickup",
+        completeCapacityExceededError: "Cannot complete: actual weight brings active trip load to {projected} {kgUnit}, which exceeds the {max} {kgUnit} vehicle capacity.",
+        demoEntryTag: "COMPETITION SANDBOX",
+        demoEntryBtn: "🏆 Enter Competition Demo Mode",
+        demoPreviewTitle: "Competition Demo Mode Ready",
+        demoPreviewDesc: "Explore Customer and Collector flows using 3 isolated sample requests in temporary session storage. Normal OTP and saved records remain untouched.",
+        demoOtpSkipBtn: "Skip OTP & Open Demo Dashboard →",
+        demoExitPreviewBtn: "Back to Normal OTP Login",
+        demoBannerTag: "COMPETITION DEMO MODE",
+        demoBannerNotice: "Isolated session-only sandbox with sample data. Saved records are untouched.",
+        demoSwitchToCollectorBtn: "Switch to Demo Collector",
+        demoSwitchToCustomerBtn: "Switch to Demo Customer",
+        demoResetBtn: "Reset Demo Data",
+        demoExitBtn: "Exit Demo Mode",
+        demoSampleBadge: "SAMPLE",
+        demoGoOnlinePrompt: "Demo ready — click Go Online above to display the 3 sample nearby pickup requests.",
+        demoSampleBaseLabel: "Demo Service Base",
+        demoSampleLoc1: "Sample Pickup Location 1",
+        demoSampleLandmark1: "Sample Landmark A",
+        demoSampleLoc2: "Sample Pickup Location 2",
+        demoSampleLandmark2: "Sample Landmark B",
+        demoSampleLoc3: "Sample Pickup Location 3",
+        demoSampleLandmark3: "Sample Landmark C",
+        demoResetSuccessFeedback: "Demo sample data reset cleanly (3 sample requests ready when you go online).",
+        demoStorageErrorFeedback: "Unable to initialize temporary demo session storage in this browser."
     },
 
     hi: {
@@ -619,7 +692,67 @@ const translations = {
         authRoleGuardError: "यह कार्रवाई करने के लिए कृपया सही भूमिका से लॉगिन करें।",
         authOwnershipError: "आप केवल अपने साइन-इन खाते के अनुरोध ही बदल सकते हैं।",
         otpCountdownLabel: "OTP समाप्त होने में समय",
-        otpExpiredTimerLabel: "समाप्त"
+        otpExpiredTimerLabel: "समाप्त",
+        collectorTabHome: "होम",
+        collectorTabLive: "ऑनलाइन जाएँ",
+        collectorTabHistory: "इतिहास",
+        collectorHomeCtaTitle: "कबाड़ पिकअप शुरू करने के लिए तैयार हैं?",
+        collectorHomeCtaDesc: "सुनिश्चित करें कि नीचे आपका सर्विस-बेस GPS स्थान सहेजा गया है, फिर नज़दीकी अनुरोध पाने के लिए 'ऑनलाइन जाएँ' खोलें।",
+        collectorOpenLiveBtn: "ऑनलाइन जाएँ और पिकअप देखें →",
+        optionalTag: "(वैकल्पिक)",
+        requiredGpsNote: "1 किमी मिलान के लिए आवश्यक",
+        defaultServiceBaseLabel: "GPS सर्विस बेस",
+        baseGpsRequiredMessage: "अपना सर्विस-बेस स्थान सेट करने के लिए कृपया पहले 'वर्तमान स्थान (GPS) उपयोग करें' पर टैप करें।",
+        collectorStatusOnlineBadge: "ऑनलाइन • नज़दीकी अनुरोध मिल रहे हैं",
+        collectorStatusOfflineBadge: "ऑफ़लाइन • ग्राहकों को दिखाई नहीं दे रहे",
+        liveSubFilterAll: "सभी सक्रिय",
+        liveSubFilterNearby: "नज़दीकी अनुरोध",
+        liveSubFilterTrips: "नियोजित ट्रिप्स",
+        incomingPopupTag: "नया नज़दीकी अनुरोध",
+        incomingPopupViewBtn: "ऑनलाइन टैब में देखें",
+        incomingPopupDismissBtn: "बंद करें",
+        weightPendingPickupLabel: "वज़न शेष – पिकअप पर मापा जाएगा",
+        selectMaterialsOnlyLabel: "कबाड़ की सामग्री चुनें",
+        weighingNoticeTitle: "मूल्य और तौल जानकारी",
+        weighedAtPickupBadge: "पिकअप पर तौल",
+        weighingNoticePrompt: "ऊपर एक या अधिक कबाड़ सामग्री चुनें। अंतिम राशि की गणना के लिए कलेक्टर पिकअप स्थान पर कबाड़ का वज़न करेंगे।",
+        weighingNoticeDisclaimer: "अनुमानित कुल राशि पहले से नहीं दिखाई जाती। अंतिम भुगतान वास्तविक तौल, आज की प्रति-किलो दरों और गुणवत्ता पर निर्भर करता है।",
+        addressLockedHint: "पता और लैंडमार्क फ़ील्ड अनलॉक करने के लिए पहले ऊपर अपना वर्तमान GPS स्थान कैप्चर करें।",
+        addressUnlockedHint: "GPS स्थान कैप्चर हो गया — अब आप अपना पिकअप पता और लैंडमार्क दर्ज कर सकते हैं।",
+        retryGpsBtn: "🔄 GPS स्थान पुनः प्रयास करें",
+        successUnweighed: "आपका पिकअप अनुरोध सबमिट हो गया है! कलेक्टर पिकअप स्थान पर कबाड़ का वज़न करेंगे।",
+        unmatchedSavedNoBaseUnweighed: "अनुरोध इस डिवाइस पर सहेजा गया है, लेकिन अभी तक किसी कलेक्टर का सेवा स्थान सहेजा नहीं गया है। नज़दीकी मिलान होने पर कलेक्टर पिकअप पर तौल करेंगे।",
+        unmatchedSavedNoOnlineUnweighed: "अनुरोध इस डिवाइस पर सहेजा गया है, लेकिन अभी कोई कलेक्टर ऑनलाइन नहीं है। नज़दीक कोई ऑनलाइन आने पर यह दिखाई देगा।",
+        unmatchedSavedNoEligibleUnweighed: "अनुरोध इस डिवाइस पर सहेजा गया है, लेकिन अभी {maxRadius} {kmUnit} के भीतर बिना तौला पिकअप लेने के लिए कोई नज़दीकी कलेक्टर उपलब्ध नहीं है।",
+        feedbackActiveUnweighedLimit: "स्वीकार नहीं कर सकते: आपके पास पहले से एक सक्रिय बिना तौला पिकअप है। दूसरा बिना तौला अनुरोध स्वीकार करने से पहले कृपया उसे तौलकर पूरा करें।",
+        feedbackCapacityFullUnweighed: "स्वीकार नहीं कर सकते: वाहन पहले से {currentLoad} {kgUnit} / {max} {kgUnit} क्षमता पर है।",
+        feedbackAcceptedUnweighed: "पिकअप स्वीकार किया गया! वज़न पिकअप पर मापा जाएगा (दूसरा बिना तौला अनुरोध लेने से पहले इसे पूरा करें)।",
+        pooledUnweighedLimitError: "एक समय में केवल एक बिना तौला पिकअप की अनुमति है (सक्रिय पिकअप और चुने गए ट्रिप स्टॉप सहित)।",
+        unweighedActiveLoadNote: "+ बिना तौला पिकअप",
+        completeCapacityExceededError: "पूर्ण नहीं कर सकते: वास्तविक वज़न से सक्रिय ट्रिप भार {projected} {kgUnit} हो जाता है, जो {max} {kgUnit} वाहन क्षमता से अधिक है।",
+        demoEntryTag: "प्रतियोगिता सैंडबॉक्स",
+        demoEntryBtn: "🏆 प्रतियोगिता डेमो मोड खोलें",
+        demoPreviewTitle: "प्रतियोगिता डेमो मोड सक्रिय",
+        demoPreviewDesc: "अस्थायी सेशन स्टोरेज में 3 नमूना अनुरोधों के साथ ग्राहक और कलेक्टर प्रवाह आज़माएँ। सामान्य OTP और सहेजे गए रिकॉर्ड सुरक्षित रहेंगे।",
+        demoOtpSkipBtn: "OTP छोड़कर डेमो डैशबोर्ड खोलें →",
+        demoExitPreviewBtn: "सामान्य OTP लॉगिन पर लौटें",
+        demoBannerTag: "प्रतियोगिता डेमो मोड",
+        demoBannerNotice: "नमूना डेटा के साथ अलग अस्थायी सेशन सैंडबॉक्स। आपके सहेजे गए रिकॉर्ड अपरिवर्तित हैं।",
+        demoSwitchToCollectorBtn: "डेमो कलेक्टर पर जाएँ",
+        demoSwitchToCustomerBtn: "डेमो ग्राहक पर जाएँ",
+        demoResetBtn: "डेमो डेटा रीसेट करें",
+        demoExitBtn: "डेमो मोड से बाहर निकलें",
+        demoSampleBadge: "नमूना",
+        demoGoOnlinePrompt: "डेमो तैयार है — 3 नज़दीकी नमूना पिकअप अनुरोध देखने के लिए ऊपर 'ऑनलाइन हों' पर क्लिक करें।",
+        demoSampleBaseLabel: "डेमो सर्विस बेस",
+        demoSampleLoc1: "नमूना पिकअप स्थान 1",
+        demoSampleLandmark1: "नमूना लैंडमार्क A",
+        demoSampleLoc2: "नमूना पिकअप स्थान 2",
+        demoSampleLandmark2: "नमूना लैंडमार्क B",
+        demoSampleLoc3: "नमूना पिकअप स्थान 3",
+        demoSampleLandmark3: "नमूना लैंडमार्क C",
+        demoResetSuccessFeedback: "डेमो नमूना डेटा साफ़ रीसेट हो गया (ऑनलाइन होते ही 3 नमूना अनुरोध तैयार हैं)।",
+        demoStorageErrorFeedback: "इस ब्राउज़र में अस्थायी डेमो सेशन स्टोरेज शुरू करने में असमर्थ।"
     },
 
     gu: {
@@ -904,7 +1037,67 @@ const translations = {
         authRoleGuardError: "આ ક્રિયા કરવા માટે કૃપા કરીને યોગ્ય ભૂમિકાથી લૉગિન કરો.",
         authOwnershipError: "તમે ફક્ત તમારા સાઇન-ઇન ખાતાની વિનંતીઓ જ બદલી શકો છો.",
         otpCountdownLabel: "OTP સમય બાકી",
-        otpExpiredTimerLabel: "સમાપ્ત"
+        otpExpiredTimerLabel: "સમાપ્ત",
+        collectorTabHome: "હોમ",
+        collectorTabLive: "ઓનલાઇન જાઓ",
+        collectorTabHistory: "ઇતિહાસ",
+        collectorHomeCtaTitle: "ભંગાર પિકઅપ માટે તૈયાર છો?",
+        collectorHomeCtaDesc: "ખાતરી કરો કે નીચે તમારું સર્વિસ-બેઝ GPS સ્થાન સાચવેલું છે, પછી નજીકની વિનંતીઓ મેળવવા 'ઓનલાઇન જાઓ' ખોલો.",
+        collectorOpenLiveBtn: "ઓનલાઇન જાઓ અને પિકઅપ જુઓ →",
+        optionalTag: "(વૈકલ્પિક)",
+        requiredGpsNote: "1 કિમી મેચિંગ માટે જરૂરી",
+        defaultServiceBaseLabel: "GPS સર્વિસ બેઝ",
+        baseGpsRequiredMessage: "તમારું સર્વિસ-બેઝ સ્થાન સેટ કરવા કૃપા કરીને પહેલા 'વર્તમાન સ્થાન (GPS) વાપરો' પર ટેપ કરો.",
+        collectorStatusOnlineBadge: "ઓનલાઇન • નજીકની વિનંતીઓ મળી રહી છે",
+        collectorStatusOfflineBadge: "ઓફલાઇન • ગ્રાહકોને દેખાતા નથી",
+        liveSubFilterAll: "બધું સક્રિય",
+        liveSubFilterNearby: "નજીકની વિનંતીઓ",
+        liveSubFilterTrips: "આયોજિત ટ્રિપ્સ",
+        incomingPopupTag: "નવી નજીકની વિનંતી",
+        incomingPopupViewBtn: "ઓનલાઇન ટેબમાં જુઓ",
+        incomingPopupDismissBtn: "બંધ કરો",
+        weightPendingPickupLabel: "વજન બાકી – પિકઅપ સમયે મપાશે",
+        selectMaterialsOnlyLabel: "ભંગારની સામગ્રી પસંદ કરો",
+        weighingNoticeTitle: "કિંમત અને વજન માહિતી",
+        weighedAtPickupBadge: "પિકઅપ પર વજન",
+        weighingNoticePrompt: "ઉપર એક કે વધુ ભંગારની સામગ્રી પસંદ કરો. અંતિમ રકમ ગણવા માટે કલેક્ટર પિકઅપ સ્થળે વજન કરશે.",
+        weighingNoticeDisclaimer: "અગાઉથી અંદાજિત કુલ રકમ દર્શાવવામાં આવતી નથી. અંતિમ ચુકવણી વાસ્તવિક માપેલા વજન, આજના કિલો દીઠ ભાવ અને ગુણવત્તા પર આધાર રાખે છે.",
+        addressLockedHint: "સરનામું અને લેન્ડમાર્ક અનલોક કરવા માટે પહેલા ઉપર તમારું વર્તમાન GPS સ્થાન કેપ્ચર કરો.",
+        addressUnlockedHint: "GPS સ્થાન કેપ્ચર થયું — હવે તમે તમારું પિકઅપ સરનામું અને લેન્ડમાર્ક દાખલ કરી શકો છો.",
+        retryGpsBtn: "🔄 GPS સ્થાન ફરી પ્રયાસ કરો",
+        successUnweighed: "તમારી પિકઅપ વિનંતી સબમિટ થઈ ગઈ છે! કલેક્ટર પિકઅપ સ્થળે ભંગારનું વજન કરશે.",
+        unmatchedSavedNoBaseUnweighed: "વિનંતી આ ઉપકરણ પર સાચવાઈ છે, પરંતુ હજી સુધી કોઈ કલેક્ટરનું સેવા સ્થાન સાચવેલું નથી. નજીકમાં મેળ થશે ત્યારે કલેક્ટર પિકઅપ પર વજન કરશે.",
+        unmatchedSavedNoOnlineUnweighed: "વિનંતી આ ઉપકરણ પર સાચવાઈ છે, પરંતુ હાલમાં કોઈ કલેક્ટર ઓનલાઇન નથી. નજીકમાં કોઈ ઓનલાઇન થશે ત્યારે તે દેખાશે.",
+        unmatchedSavedNoEligibleUnweighed: "વિનંતી આ ઉપકરણ પર સાચવાઈ છે, પરંતુ હાલમાં {maxRadius} {kmUnit} ની અંદર વજન વિનાનું પિકઅપ લેવા કોઈ નજીકનો કલેક્ટર ઉપલબ્ધ નથી.",
+        feedbackActiveUnweighedLimit: "સ્વીકારી શકાતું નથી: તમારી પાસે પહેલેથી જ એક સક્રિય વજન વિનાનું પિકઅપ છે. બીજી વજન વિનાની વિનંતી સ્વીકારતા પહેલા કૃપા કરીને તે વજન કરીને પૂર્ણ કરો.",
+        feedbackCapacityFullUnweighed: "સ્વીકારી શકાતું નથી: વાહન પહેલેથી {currentLoad} {kgUnit} / {max} {kgUnit} ક્ષમતા પર છે.",
+        feedbackAcceptedUnweighed: "પિકઅપ સ્વીકારાયું! વજન પિકઅપ પર મપાશે (બીજી વજન વિનાની વિનંતી લેતા પહેલા આ પૂર્ણ કરો).",
+        pooledUnweighedLimitError: "એક સમયે ફક્ત એક જ વજન વિનાના પિકઅપની મંજૂરી છે (સક્રિય પિકઅપ અને પસંદ કરેલા ટ્રિપ સ્ટોપ સહિત).",
+        unweighedActiveLoadNote: "+ વજન વિનાનું પિકઅપ",
+        completeCapacityExceededError: "પૂર્ણ કરી શકાતું નથી: વાસ્તવિક વજનથી સક્રિય ટ્રિપ ભાર {projected} {kgUnit} થાય છે, જે {max} {kgUnit} વાહન ક્ષમતા કરતાં વધુ છે.",
+        demoEntryTag: "સ્પર્ધા સેન્ડબોક્સ",
+        demoEntryBtn: "🏆 કોમ્પિટિશન ડેમો મોડ ખોલો",
+        demoPreviewTitle: "કોમ્પિટિશન ડેમો મોડ તૈયાર",
+        demoPreviewDesc: "અસ્થાયી સેશન સ્ટોરેજમાં 3 નમૂના વિનંતીઓ સાથે ગ્રાહક અને કલેક્ટર પ્રવાહ અજમાવો. સામાન્ય OTP અને સાચવેલા રેકોર્ડ અકબંધ રહેશે.",
+        demoOtpSkipBtn: "OTP વિના ડેમો ડેશબોર્ડ ખોલો →",
+        demoExitPreviewBtn: "સામાન્ય OTP લૉગિન પર પાછા જાઓ",
+        demoBannerTag: "કોમ્પિટિશન ડેમો મોડ",
+        demoBannerNotice: "નમૂના ડેટા સાથે અલગ સેશન-માત્ર સેન્ડબોક્સ. તમારા સાચવેલા રેકોર્ડ અસુરક્ષિત થતા નથી.",
+        demoSwitchToCollectorBtn: "ડેમો કલેક્ટર પર જાઓ",
+        demoSwitchToCustomerBtn: "ડેમો ગ્રાહક પર જાઓ",
+        demoResetBtn: "ડેમો ડેટા રીસેટ કરો",
+        demoExitBtn: "ડેમો મોડ બંધ કરો",
+        demoSampleBadge: "નમૂનો",
+        demoGoOnlinePrompt: "ડેમો તૈયાર છે — 3 નજીકની નમૂના પિકઅપ વિનંતીઓ જોવા માટે ઉપર 'ઓનલાઇન થાઓ' પર ક્લિક કરો.",
+        demoSampleBaseLabel: "ડેમો સર્વિસ બેઝ",
+        demoSampleLoc1: "નમૂના પિકઅપ સ્થળ 1",
+        demoSampleLandmark1: "નમૂના લેન્ડમાર્ક A",
+        demoSampleLoc2: "નમૂના પિકઅપ સ્થળ 2",
+        demoSampleLandmark2: "નમૂના લેન્ડમાર્ક B",
+        demoSampleLoc3: "નમૂના પિકઅપ સ્થળ 3",
+        demoSampleLandmark3: "નમૂના લેન્ડમાર્ક C",
+        demoResetSuccessFeedback: "ડેમો નમૂના ડેટા રીસેટ થયો (ઓનલાઇન થતાં જ 3 નમૂના વિનંતીઓ તૈયાર છે).",
+        demoStorageErrorFeedback: "આ બ્રાઉઝરમાં અસ્થાયી ડેમો સેશન સ્ટોરેજ શરૂ કરી શકાયું નથી."
     },
 
     mr: {
@@ -1189,7 +1382,67 @@ const translations = {
         authRoleGuardError: "ही कृती करण्यासाठी कृपया योग्य भूमिकेतून लॉगिन करा.",
         authOwnershipError: "तुम्ही फक्त तुमच्या साइन-इन केलेल्या खात्याच्या विनंत्या बदलू शकता.",
         otpCountdownLabel: "OTP शिल्लक वेळ",
-        otpExpiredTimerLabel: "कालबाह्य"
+        otpExpiredTimerLabel: "कालबाह्य",
+        collectorTabHome: "होम",
+        collectorTabLive: "ऑनलाइन व्हा",
+        collectorTabHistory: "इतिहास",
+        collectorHomeCtaTitle: "भंगार पिकअपसाठी तयार आहात?",
+        collectorHomeCtaDesc: "खाली तुमचे सर्व्हिस-बेस GPS ठिकाण जतन केले असल्याची खात्री करा, त्यानंतर जवळच्या विनंत्या पाहण्यासाठी 'ऑनलाइन व्हा' उघडा.",
+        collectorOpenLiveBtn: "ऑनलाइन व्हा आणि पिकअप पहा →",
+        optionalTag: "(ऐच्छिक)",
+        requiredGpsNote: "1 किमी जुळणीसाठी आवश्यक",
+        defaultServiceBaseLabel: "GPS सर्व्हिस बेस",
+        baseGpsRequiredMessage: "तुमचे सर्व्हिस-बेस ठिकाण सेट करण्यासाठी कृपया आधी 'सध्याचे ठिकाण (GPS) वापरा' वर टॅप करा.",
+        collectorStatusOnlineBadge: "ऑनलाइन • जवळच्या विनंत्या येत आहेत",
+        collectorStatusOfflineBadge: "ऑफलाइन • ग्राहकांना दिसत नाही",
+        liveSubFilterAll: "सर्व सक्रिय",
+        liveSubFilterNearby: "जवळच्या विनंत्या",
+        liveSubFilterTrips: "नियोजित ट्रिप्स",
+        incomingPopupTag: "नवीन जवळची विनंती",
+        incomingPopupViewBtn: "ऑनलाइन टॅबमध्ये पहा",
+        incomingPopupDismissBtn: "बंद करा",
+        weightPendingPickupLabel: "वजन बाकी – पिकअपवेळी मोजले जाईल",
+        selectMaterialsOnlyLabel: "भंगाराचे साहित्य निवडा",
+        weighingNoticeTitle: "दर आणि वजन माहिती",
+        weighedAtPickupBadge: "पिकअपवेळी वजन",
+        weighingNoticePrompt: "वर एक किंवा अधिक भंगाराचे प्रकार निवडा. अंतिम रक्कम मोजण्यासाठी कलेक्टर पिकअपच्या ठिकाणी वजन करतील.",
+        weighingNoticeDisclaimer: "आधीच अंदाजे एकूण रक्कम दाखवली जात नाही. अंतिम मोबदला प्रत्यक्ष मोजलेले वजन, आजचे प्रति-किलो दर आणि गुणवत्तेवर अवलंबून असेल.",
+        addressLockedHint: "पत्ता आणि खूण फील्ड अनलॉक करण्यासाठी आधी वर तुमचे सध्याचे GPS स्थान कॅप्चर करा.",
+        addressUnlockedHint: "GPS स्थान कॅप्चर झाले — आता तुम्ही तुमचा पिकअप पत्ता आणि खूण प्रविष्ट करू शकता.",
+        retryGpsBtn: "🔄 GPS स्थान पुन्हा प्रयत्न करा",
+        successUnweighed: "तुमची पिकअप विनंती सबमिट झाली आहे! कलेक्टर पिकअपच्या ठिकाणी भंगाराचे वजन करतील.",
+        unmatchedSavedNoBaseUnweighed: "विनंती या डिव्हाइसवर जतन केली आहे, परंतु अद्याप कोणत्याही कलेक्टरचे सेवा ठिकाण जतन केलेले नाही. जवळ जुळणी झाल्यावर कलेक्टर पिकअपवेळी वजन करतील.",
+        unmatchedSavedNoOnlineUnweighed: "विनंती या डिव्हाइसवर जतन केली आहे, परंतु सध्या कोणताही कलेक्टर ऑनलाइन नाही. जवळ कोणी ऑनलाइन आल्यावर ही विनंती दिसेल.",
+        unmatchedSavedNoEligibleUnweighed: "विनंती या डिव्हाइसवर जतन केली आहे, परंतु सध्या {maxRadius} {kmUnit} च्या आत वजन न केलेले पिकअप घेण्यासाठी जवळचा कलेक्टर उपलब्ध नाही.",
+        feedbackActiveUnweighedLimit: "स्वीकारता येत नाही: तुमच्याकडे आधीच एक सक्रिय वजन न केलेले पिकअप आहे. दुसरी वजन न केलेली विनंती स्वीकारण्यापूर्वी कृपया ते वजन करून पूर्ण करा.",
+        feedbackCapacityFullUnweighed: "स्वीकारता येत नाही: वाहन आधीच {currentLoad} {kgUnit} / {max} {kgUnit} क्षमतेवर आहे.",
+        feedbackAcceptedUnweighed: "पिकअप स्वीकारले! वजन पिकअपवेळी मोजले जाईल (दुसरी वजन न केलेली विनंती घेण्यापूर्वी हे पूर्ण करा).",
+        pooledUnweighedLimitError: "एका वेळी फक्त एकाच वजन न केलेल्या पिकअपला परवानगी आहे (सक्रिय पिकअप आणि निवडलेल्या ट्रिप स्टॉपसह).",
+        unweighedActiveLoadNote: "+ वजन बाकी पिकअप",
+        completeCapacityExceededError: "पूर्ण करता येत नाही: प्रत्यक्ष वजनामुळे सक्रिय ट्रिप भार {projected} {kgUnit} होतो, जो {max} {kgUnit} वाहन क्षमतेपेक्षा जास्त आहे.",
+        demoEntryTag: "स्पर्धा सँडबॉक्स",
+        demoEntryBtn: "🏆 स्पर्धा डेमो मोड सुरू करा",
+        demoPreviewTitle: "स्पर्धा डेमो मोड तयार",
+        demoPreviewDesc: "तात्पुरत्या सेशन स्टोरेजमध्ये 3 नमुना विनंत्यांसह ग्राहक आणि कलेक्टर प्रवाह अनुभवा. सामान्य OTP आणि जतन केलेले रेकॉर्ड अबाधित राहतील.",
+        demoOtpSkipBtn: "OTP वगळून डेमो डॅशबोर्ड उघडा →",
+        demoExitPreviewBtn: "सामान्य OTP लॉगिनवर परत जा",
+        demoBannerTag: "स्पर्धा डेमो मोड",
+        demoBannerNotice: "नमुना डेटासह स्वतंत्र सेशन सँडबॉक्स. जतन केलेल्या मूळ नोंदी बदलल्या नाहीत.",
+        demoSwitchToCollectorBtn: "डेमो कलेक्टरवर जा",
+        demoSwitchToCustomerBtn: "डेमो ग्राहकावर जा",
+        demoResetBtn: "डेमो डेटा रीसेट करा",
+        demoExitBtn: "डेमो मोड मधून बाहेर पडा",
+        demoSampleBadge: "नमुना",
+        demoGoOnlinePrompt: "डेमो तयार आहे — 3 जवळच्या नमुना पिकअप विनंत्या पाहण्यासाठी वर 'ऑनलाइन व्हा' वर क्लिक करा.",
+        demoSampleBaseLabel: "डेमो सर्व्हिस बेस",
+        demoSampleLoc1: "नमुना पिकअप ठिकाण 1",
+        demoSampleLandmark1: "नमुना खूण A",
+        demoSampleLoc2: "नमुना पिकअप ठिकाण 2",
+        demoSampleLandmark2: "नमुना खूण B",
+        demoSampleLoc3: "नमुना पिकअप ठिकाण 3",
+        demoSampleLandmark3: "नमुना खूण C",
+        demoResetSuccessFeedback: "डेमो नमुना डेटा स्वच्छ रीसेट झाला (ऑनलाइन होताच 3 नमुना विनंत्या तयार आहेत).",
+        demoStorageErrorFeedback: "या ब्राउझरमध्ये तात्पुरते डेमो सेशन स्टोरेज सुरू करता आले नाही."
     },
 
     pa: {
@@ -1474,7 +1727,67 @@ const translations = {
         authRoleGuardError: "ਇਹ ਕਾਰਵਾਈ ਕਰਨ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਸਹੀ ਭੂਮਿਕਾ ਨਾਲ ਲੌਗਿਨ ਕਰੋ।",
         authOwnershipError: "ਤੁਸੀਂ ਸਿਰਫ਼ ਆਪਣੇ ਸਾਈਨ-ਇਨ ਖਾਤੇ ਦੀਆਂ ਬੇਨਤੀਆਂ ਹੀ ਬਦਲ ਸਕਦੇ ਹੋ।",
         otpCountdownLabel: "OTP ਬਾਕੀ ਸਮਾਂ",
-        otpExpiredTimerLabel: "ਮਿਆਦ ਪੁੱਗੀ"
+        otpExpiredTimerLabel: "ਮਿਆਦ ਪੁੱਗੀ",
+        collectorTabHome: "ਹੋਮ",
+        collectorTabLive: "ਔਨਲਾਈਨ ਜਾਓ",
+        collectorTabHistory: "ਇਤਿਹਾਸ",
+        collectorHomeCtaTitle: "ਕਬਾੜ ਪਿਕਅੱਪ ਲਈ ਤਿਆਰ ਹੋ?",
+        collectorHomeCtaDesc: "ਯਕੀਨੀ ਬਣਾਓ ਕਿ ਹੇਠਾਂ ਤੁਹਾਡਾ ਸਰਵਿਸ-ਬੇਸ GPS ਟਿਕਾਣਾ ਸੇਵ ਹੈ, ਫਿਰ ਨੇੜਲੀਆਂ ਬੇਨਤੀਆਂ ਲੈਣ ਲਈ 'ਔਨਲਾਈਨ ਜਾਓ' ਖੋਲ੍ਹੋ।",
+        collectorOpenLiveBtn: "ਔਨਲਾਈਨ ਜਾਓ ਅਤੇ ਪਿਕਅੱਪ ਦੇਖੋ →",
+        optionalTag: "(ਵਿਕਲਪਿਕ)",
+        requiredGpsNote: "1 ਕਿਮੀ ਮਿਲਾਨ ਲਈ ਲਾਜ਼ਮੀ",
+        defaultServiceBaseLabel: "GPS ਸਰਵਿਸ ਬੇਸ",
+        baseGpsRequiredMessage: "ਆਪਣਾ ਸਰਵਿਸ-ਬੇਸ ਟਿਕਾਣਾ ਸੈੱਟ ਕਰਨ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਪਹਿਲਾਂ 'ਮੌਜੂਦਾ ਟਿਕਾਣਾ (GPS) ਵਰਤੋ' 'ਤੇ ਟੈਪ ਕਰੋ।",
+        collectorStatusOnlineBadge: "ਔਨਲਾਈਨ • ਨੇੜਲੀਆਂ ਬੇਨਤੀਆਂ ਮਿਲ ਰਹੀਆਂ ਹਨ",
+        collectorStatusOfflineBadge: "ਔਫਲਾਈਨ • ਗਾਹਕਾਂ ਨੂੰ ਦਿਖਾਈ ਨਹੀਂ ਦੇ ਰਹੇ",
+        liveSubFilterAll: "ਸਾਰੇ ਸਰਗਰਮ",
+        liveSubFilterNearby: "ਨੇੜਲੀਆਂ ਬੇਨਤੀਆਂ",
+        liveSubFilterTrips: "ਯੋਜਨਾਬੱਧ ਟ੍ਰਿਪਸ",
+        incomingPopupTag: "ਨਵੀਂ ਨੇੜਲੀ ਬੇਨਤੀ",
+        incomingPopupViewBtn: "ਔਨਲਾਈਨ ਟੈਬ ਵਿੱਚ ਦੇਖੋ",
+        incomingPopupDismissBtn: "ਬੰਦ ਕਰੋ",
+        weightPendingPickupLabel: "ਵਜ਼ਨ ਬਾਕੀ – ਪਿਕਅੱਪ ਸਮੇਂ ਮਾਪਿਆ ਜਾਵੇਗਾ",
+        selectMaterialsOnlyLabel: "ਕਬਾੜ ਦੀ ਸਮੱਗਰੀ ਚੁਣੋ",
+        weighingNoticeTitle: "ਕੀਮਤ ਅਤੇ ਤੋਲ ਜਾਣਕਾਰੀ",
+        weighedAtPickupBadge: "ਪਿਕਅੱਪ 'ਤੇ ਤੋਲ",
+        weighingNoticePrompt: "ਉੱਪਰ ਇੱਕ ਜਾਂ ਵੱਧ ਕਬਾੜ ਸਮੱਗਰੀਆਂ ਚੁਣੋ। ਅੰਤਿਮ ਰਕਮ ਦਾ ਹਿਸਾਬ ਲਾਉਣ ਲਈ ਕਲੈਕਟਰ ਪਿਕਅੱਪ ਵਾਲੀ ਥਾਂ 'ਤੇ ਕਬਾੜ ਤੋਲੇਗਾ।",
+        weighingNoticeDisclaimer: "ਪਹਿਲਾਂ ਤੋਂ ਕੋਈ ਅੰਦਾਜ਼ਨ ਕੁੱਲ ਰਕਮ ਨਹੀਂ ਦਿਖਾਈ ਜਾਂਦੀ। ਅੰਤਿਮ ਭੁਗਤਾਨ ਅਸਲ ਮਾਪੇ ਭਾਰ, ਅੱਜ ਦੇ ਪ੍ਰਤੀ-ਕਿਲੋ ਭਾਅ ਅਤੇ ਗੁਣਵੱਤਾ 'ਤੇ ਨਿਰਭਰ ਕਰਦਾ ਹੈ।",
+        addressLockedHint: "ਪਤਾ ਅਤੇ ਨਿਸ਼ਾਨੀ ਫੀਲਡ ਅਨਲੌਕ ਕਰਨ ਲਈ ਪਹਿਲਾਂ ਉੱਪਰ ਆਪਣਾ ਮੌਜੂਦਾ GPS ਟਿਕਾਣਾ ਕੈਪਚਰ ਕਰੋ।",
+        addressUnlockedHint: "GPS ਟਿਕਾਣਾ ਕੈਪਚਰ ਹੋ ਗਿਆ — ਹੁਣ ਤੁਸੀਂ ਆਪਣਾ ਪਿਕਅੱਪ ਪਤਾ ਅਤੇ ਨਿਸ਼ਾਨੀ ਦਰਜ ਕਰ ਸਕਦੇ ਹੋ।",
+        retryGpsBtn: "🔄 GPS ਟਿਕਾਣਾ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
+        successUnweighed: "ਤੁਹਾਡੀ ਪਿਕਅੱਪ ਬੇਨਤੀ ਜਮ੍ਹਾਂ ਹੋ ਗਈ ਹੈ! ਕਲੈਕਟਰ ਪਿਕਅੱਪ ਵਾਲੀ ਥਾਂ 'ਤੇ ਕਬਾੜ ਤੋਲੇਗਾ।",
+        unmatchedSavedNoBaseUnweighed: "ਬੇਨਤੀ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਸੇਵ ਹੋ ਗਈ ਹੈ, ਪਰ ਅਜੇ ਤੱਕ ਕਿਸੇ ਕਲੈਕਟਰ ਦਾ ਸੇਵਾ ਟਿਕਾਣਾ ਸੇਵ ਨਹੀਂ ਹੈ। ਨੇੜੇ ਮਿਲਾਪ ਹੋਣ 'ਤੇ ਕਲੈਕਟਰ ਪਿਕਅੱਪ 'ਤੇ ਤੋਲੇਗਾ।",
+        unmatchedSavedNoOnlineUnweighed: "ਬੇਨਤੀ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਸੇਵ ਹੋ ਗਈ ਹੈ, ਪਰ ਇਸ ਸਮੇਂ ਕੋਈ ਕਲੈਕਟਰ ਔਨਲਾਈਨ ਨਹੀਂ ਹੈ। ਨੇੜੇ ਕੋਈ ਔਨਲਾਈਨ ਆਉਣ 'ਤੇ ਇਹ ਦਿਖੇਗੀ।",
+        unmatchedSavedNoEligibleUnweighed: "ਬੇਨਤੀ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਸੇਵ ਹੋ ਗਈ ਹੈ, ਪਰ ਇਸ ਵੇਲੇ {maxRadius} {kmUnit} ਅੰਦਰ ਬਿਨਾਂ ਤੋਲਿਆ ਪਿਕਅੱਪ ਲੈਣ ਲਈ ਕੋਈ ਨੇੜਲਾ ਕਲੈਕਟਰ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।",
+        feedbackActiveUnweighedLimit: "ਮਨਜ਼ੂਰ ਨਹੀਂ ਕਰ ਸਕਦੇ: ਤੁਹਾਡੇ ਕੋਲ ਪਹਿਲਾਂ ਹੀ ਇੱਕ ਸਰਗਰਮ ਬਿਨਾਂ ਤੋਲਿਆ ਪਿਕਅੱਪ ਹੈ। ਦੂਜੀ ਬਿਨਾਂ ਤੋਲੀ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਕਿਰਪਾ ਕਰਕੇ ਇਸਨੂੰ ਤੋਲ ਕੇ ਪੂਰਾ ਕਰੋ।",
+        feedbackCapacityFullUnweighed: "ਮਨਜ਼ੂਰ ਨਹੀਂ ਕਰ ਸਕਦੇ: ਵਾਹਨ ਪਹਿਲਾਂ ਹੀ {currentLoad} {kgUnit} / {max} {kgUnit} ਸਮਰੱਥਾ 'ਤੇ ਹੈ।",
+        feedbackAcceptedUnweighed: "ਪਿਕਅੱਪ ਮਨਜ਼ੂਰ ਹੋਇਆ! ਭਾਰ ਪਿਕਅੱਪ ਸਮੇਂ ਮਾਪਿਆ ਜਾਵੇਗਾ (ਦੂਜੀ ਬਿਨਾਂ ਤੋਲੀ ਬੇਨਤੀ ਲੈਣ ਤੋਂ ਪਹਿਲਾਂ ਇਸਨੂੰ ਪੂਰਾ ਕਰੋ)।",
+        pooledUnweighedLimitError: "ਇੱਕ ਸਮੇਂ ਸਿਰਫ਼ ਇੱਕ ਬਿਨਾਂ ਤੋਲੇ ਪਿਕਅੱਪ ਦੀ ਇਜਾਜ਼ਤ ਹੈ (ਸਰਗਰਮ ਪਿਕਅੱਪ ਅਤੇ ਚੁਣੇ ਟਰਿੱਪ ਸਟਾਪਾਂ ਸਮੇਤ)।",
+        unweighedActiveLoadNote: "+ ਬਿਨਾਂ ਤੋਲਿਆ ਪਿਕਅੱਪ",
+        completeCapacityExceededError: "ਪੂਰਾ ਨਹੀਂ ਕਰ ਸਕਦੇ: ਅਸਲ ਭਾਰ ਨਾਲ ਸਰਗਰਮ ਟਰਿੱਪ ਭਾਰ {projected} {kgUnit} ਬਣਦਾ ਹੈ, ਜੋ {max} {kgUnit} ਵਾਹਨ ਸਮਰੱਥਾ ਤੋਂ ਵੱਧ ਹੈ।",
+        demoEntryTag: "ਮੁਕਾਬਲਾ ਸੈਂਡਬੌਕਸ",
+        demoEntryBtn: "🏆 ਮੁਕਾਬਲਾ ਡੈਮੋ ਮੋਡ ਖੋਲ੍ਹੋ",
+        demoPreviewTitle: "ਮੁਕਾਬਲਾ ਡੈਮੋ ਮੋਡ ਤਿਆਰ",
+        demoPreviewDesc: "ਅਸਥਾਈ ਸੈਸ਼ਨ ਸਟੋਰੇਜ ਵਿੱਚ 3 ਨਮੂਨਾ ਬੇਨਤੀਆਂ ਨਾਲ ਗਾਹਕ ਅਤੇ ਕਲੈਕਟਰ ਪ੍ਰਵਾਹ ਅਜ਼ਮਾਓ। ਆਮ OTP ਅਤੇ ਸੁਰੱਖਿਅਤ ਰਿਕਾਰਡ ਅਣਛੂਹੇ ਰਹਿਣਗੇ।",
+        demoOtpSkipBtn: "OTP ਛੱਡ ਕੇ ਡੈਮੋ ਡੈਸ਼ਬੋਰਡ ਖੋਲ੍ਹੋ →",
+        demoExitPreviewBtn: "ਆਮ OTP ਲੌਗਿਨ 'ਤੇ ਵਾਪਸ ਜਾਓ",
+        demoBannerTag: "ਮੁਕਾਬਲਾ ਡੈਮੋ ਮੋਡ",
+        demoBannerNotice: "ਨਮੂਨਾ ਡਾਟਾ ਵਾਲਾ ਵੱਖਰਾ ਸੈਸ਼ਨ-ਸਿਰਫ਼ ਸੈਂਡਬੌਕਸ। ਸੇਵ ਕੀਤੇ ਰਿਕਾਰਡ ਸੁਰੱਖਿਅਤ ਹਨ।",
+        demoSwitchToCollectorBtn: "ਡੈਮੋ ਕਲੈਕਟਰ 'ਤੇ ਜਾਓ",
+        demoSwitchToCustomerBtn: "ਡੈਮੋ ਗਾਹਕ 'ਤੇ ਜਾਓ",
+        demoResetBtn: "ਡੈਮੋ ਡਾਟਾ ਰੀਸੈਟ ਕਰੋ",
+        demoExitBtn: "ਡੈਮੋ ਮੋਡ ਤੋਂ ਬਾਹਰ ਜਾਓ",
+        demoSampleBadge: "ਨਮੂਨਾ",
+        demoGoOnlinePrompt: "ਡੈਮੋ ਤਿਆਰ ਹੈ — 3 ਨੇੜਲੀਆਂ ਨਮੂਨਾ ਪਿਕਅੱਪ ਬੇਨਤੀਆਂ ਦੇਖਣ ਲਈ ਉੱਪਰ 'ਔਨਲਾਈਨ ਹੋਵੋ' 'ਤੇ ਕਲਿੱਕ ਕਰੋ।",
+        demoSampleBaseLabel: "ਡੈਮੋ ਸਰਵਿਸ ਬੇਸ",
+        demoSampleLoc1: "ਨਮੂਨਾ ਪਿਕਅੱਪ ਟਿਕਾਣਾ 1",
+        demoSampleLandmark1: "ਨਮੂਨਾ ਨਿਸ਼ਾਨੀ A",
+        demoSampleLoc2: "ਨਮੂਨਾ ਪਿਕਅੱਪ ਟਿਕਾਣਾ 2",
+        demoSampleLandmark2: "ਨਮੂਨਾ ਨਿਸ਼ਾਨੀ B",
+        demoSampleLoc3: "ਨਮੂਨਾ ਪਿਕਅੱਪ ਟਿਕਾਣਾ 3",
+        demoSampleLandmark3: "ਨਮੂਨਾ ਨਿਸ਼ਾਨੀ C",
+        demoResetSuccessFeedback: "ਡੈਮੋ ਨਮੂਨਾ ਡਾਟਾ ਸਾਫ਼ ਰੀਸੈਟ ਹੋ ਗਿਆ (ਔਨਲਾਈਨ ਹੋਣ 'ਤੇ 3 ਨਮੂਨਾ ਬੇਨਤੀਆਂ ਤਿਆਰ ਹਨ)।",
+        demoStorageErrorFeedback: "ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਅਸਥਾਈ ਡੈਮੋ ਸੈਸ਼ਨ ਸਟੋਰੇਜ ਸ਼ੁਰੂ ਕਰਨ ਵਿੱਚ ਅਸਮਰੱਥ।"
     },
 
     bn: {
@@ -1759,7 +2072,67 @@ const translations = {
         authRoleGuardError: "এই কাজটি করতে অনুগ্রহ করে সঠিক ভূমিকায় লগইন করুন।",
         authOwnershipError: "আপনি কেবল আপনার সাইন-ইন করা অ্যাকাউন্টের অনুরোধ পরিবর্তন করতে পারবেন।",
         otpCountdownLabel: "OTP বাকি সময়",
-        otpExpiredTimerLabel: "মেয়াদোত্তীর্ণ"
+        otpExpiredTimerLabel: "মেয়াদোত্তীর্ণ",
+        collectorTabHome: "হোম",
+        collectorTabLive: "অনলাইনে যান",
+        collectorTabHistory: "ইতিহাস",
+        collectorHomeCtaTitle: "স্ক্র্যাপ পিকআপের জন্য প্রস্তুত?",
+        collectorHomeCtaDesc: "নিচে আপনার সার্ভিস-বেস GPS অবস্থান সংরক্ষিত আছে কিনা নিশ্চিত করুন, তারপর কাছাকাছি অনুরোধ পেতে 'অনলাইনে যান' খুলুন।",
+        collectorOpenLiveBtn: "অনলাইনে যান ও পিকআপ দেখুন →",
+        optionalTag: "(ঐচ্ছিক)",
+        requiredGpsNote: "১ কিমি ম্যাচিংয়ের জন্য আবশ্যক",
+        defaultServiceBaseLabel: "GPS সার্ভিস বেস",
+        baseGpsRequiredMessage: "আপনার সার্ভিস-বেস অবস্থান সেট করতে অনুগ্রহ করে প্রথমে 'বর্তমান অবস্থান (GPS) ব্যবহার করুন'-এ ট্যাপ করুন।",
+        collectorStatusOnlineBadge: "অনলাইন • কাছাকাছি অনুরোধ পাচ্ছেন",
+        collectorStatusOfflineBadge: "অফলাইন • গ্রাহকদের কাছে দৃশ্যমান নয়",
+        liveSubFilterAll: "সব সক্রিয়",
+        liveSubFilterNearby: "কাছাকাছি অনুরোধ",
+        liveSubFilterTrips: "পরিকল্পিত ট্রিপ",
+        incomingPopupTag: "নতুন কাছাকাছি অনুরোধ",
+        incomingPopupViewBtn: "অনলাইন ট্যাবে দেখুন",
+        incomingPopupDismissBtn: "বন্ধ করুন",
+        weightPendingPickupLabel: "ওজন বাকি – পিকআপের সময় মাপা হবে",
+        selectMaterialsOnlyLabel: "স্ক্র্যাপের ধরন নির্বাচন করুন",
+        weighingNoticeTitle: "মূল্য ও ওজন তথ্য",
+        weighedAtPickupBadge: "পিকআপে ওজন",
+        weighingNoticePrompt: "ওপরে এক বা একাধিক স্ক্র্যাপ সামগ্রী নির্বাচন করুন। চূড়ান্ত অর্থ হিসাব করতে সংগ্রাহক পিকআপের স্থানে স্ক্র্যাপের ওজন নেবেন।",
+        weighingNoticeDisclaimer: "আগে থেকে কোনো মোট আনুমানিক মূল্য দেখানো হয় না। চূড়ান্ত অর্থ প্রকৃত মাপা ওজন, আজকের প্রতি-কেজি দর ও মানের ওপর নির্ভর করবে।",
+        addressLockedHint: "ঠিকানা এবং ল্যান্ডমার্ক ঘর আনলক করতে প্রথমে ওপরে আপনার বর্তমান GPS অবস্থান সংগ্রহ করুন।",
+        addressUnlockedHint: "GPS অবস্থান সংগ্রহ হয়েছে — এখন আপনি পিকআপের ঠিকানা এবং ল্যান্ডমার্ক লিখতে পারেন।",
+        retryGpsBtn: "🔄 আবার GPS অবস্থান চেষ্টা করুন",
+        successUnweighed: "আপনার পিকআপের অনুরোধ জমা হয়েছে! সংগ্রাহক পিকআপের স্থানে স্ক্র্যাপের ওজন নেবেন।",
+        unmatchedSavedNoBaseUnweighed: "অনুরোধটি এই ডিভাইসে সংরক্ষিত হয়েছে, তবে এখনো কোনো সংগ্রাহকের পরিষেবা অবস্থান সংরক্ষিত হয়নি। কাছাকাছি মিললে সংগ্রাহক পিকআপে ওজন নেবেন।",
+        unmatchedSavedNoOnlineUnweighed: "অনুরোধটি এই ডিভাইসে সংরক্ষিত হয়েছে, তবে এখন কোনো সংগ্রাহক অনলাইনে নেই। আশেপাশে কেউ অনলাইন হলে এটি দেখা যাবে।",
+        unmatchedSavedNoEligibleUnweighed: "অনুরোধটি এই ডিভাইসে সংরক্ষিত হয়েছে, তবে এই মুহূর্তে {maxRadius} {kmUnit}-এর মধ্যে ওজনবিহীন পিকআপ নেওয়ার মতো কোনো কাছাকাছি সংগ্রাহক উপলব্ধ নেই।",
+        feedbackActiveUnweighedLimit: "গ্রহণ করা যাবে না: আপনার কাছে ইতিমধ্যেই একটি সক্রিয় ওজনবিহীন পিকআপ রয়েছে। আরেকটি ওজনবিহীন অনুরোধ গ্রহণের আগে অনুগ্রহ করে এটি ওজন করে সম্পন্ন করুন।",
+        feedbackCapacityFullUnweighed: "গ্রহণ করা যাবে না: গাড়ি ইতিমধ্যেই {currentLoad} {kgUnit} / {max} {kgUnit} ধারণক্ষমতায় রয়েছে।",
+        feedbackAcceptedUnweighed: "পিকআপ গৃহীত হয়েছে! পিকআপের সময় ওজন মাপা হবে (আরেকটি ওজনবিহীন অনুরোধ নেওয়ার আগে এটি সম্পন্ন করুন)।",
+        pooledUnweighedLimitError: "একবারে কেবল একটি ওজনবিহীন পিকআপের অনুমতি রয়েছে (সক্রিয় পিকআপ এবং নির্বাচিত ট্রিপ স্টপসহ)।",
+        unweighedActiveLoadNote: "+ ওজন বাকি পিকআপ",
+        completeCapacityExceededError: "সম্পন্ন করা যাবে না: প্রকৃত ওজন যোগ করলে সক্রিয় ট্রিপের ভার {projected} {kgUnit} হয়, যা {max} {kgUnit} গাড়ির ধারণক্ষমতার চেয়ে বেশি।",
+        demoEntryTag: "প্রতিযোগিতা স্যান্ডবক্স",
+        demoEntryBtn: "🏆 প্রতিযোগিতা ডেমো মোড খুলুন",
+        demoPreviewTitle: "প্রতিযোগিতা ডেমো মোড প্রস্তুত",
+        demoPreviewDesc: "অস্থায়ী সেশন স্টোরেজে ৩টি নমুনা অনুরোধসহ গ্রাহক ও সংগ্রাহক প্রবাহ দেখুন। সাধারণ OTP ও সংরক্ষিত তথ্য অপরিবর্তিত থাকবে।",
+        demoOtpSkipBtn: "OTP ছাড়া ডেমো ড্যাশবোর্ড খুলুন →",
+        demoExitPreviewBtn: "সাধারণ OTP লগইনে ফিরুন",
+        demoBannerTag: "প্রতিযোগিতা ডেমো মোড",
+        demoBannerNotice: "নমুনা ডেটাসহ আলাদা সেশন-ভিত্তিক স্যান্ডবক্স। আপনার সংরক্ষিত আসল তথ্য অপরিবর্তিত রয়েছে।",
+        demoSwitchToCollectorBtn: "ডেমো সংগ্রাহকে যান",
+        demoSwitchToCustomerBtn: "ডেমো গ্রাহকে যান",
+        demoResetBtn: "ডেমো ডেটা রিসেট করুন",
+        demoExitBtn: "ডেমো মোড থেকে বের হন",
+        demoSampleBadge: "নমুনা",
+        demoGoOnlinePrompt: "ডেমো প্রস্তুত — ৩টি কাছাকাছি নমুনা পিকআপ অনুরোধ দেখতে ওপরে 'অনলাইন হন'-এ ক্লিক করুন।",
+        demoSampleBaseLabel: "ডেমো সার্ভিস বেস",
+        demoSampleLoc1: "নমুনা পিকআপ স্থান ১",
+        demoSampleLandmark1: "নমুনা ল্যান্ডমার্ক A",
+        demoSampleLoc2: "নমুনা পিকআপ স্থান ২",
+        demoSampleLandmark2: "নমুনা ল্যান্ডমার্ক B",
+        demoSampleLoc3: "নমুনা পিকআপ স্থান ৩",
+        demoSampleLandmark3: "নমুনা ল্যান্ডমার্ক C",
+        demoResetSuccessFeedback: "ডেমো নমুনা ডেটা রিসেট হয়েছে (অনলাইনে গেলেই ৩টি নমুনা অনুরোধ প্রস্তুত থাকবে)।",
+        demoStorageErrorFeedback: "এই ব্রাউজারে অস্থায়ী ডেমো সেশন স্টোরেজ শুরু করা যায়নি।"
     },
 
     ta: {
@@ -2044,7 +2417,67 @@ const translations = {
         authRoleGuardError: "இந்த செயலை செய்ய பொருத்தமான பங்கில் உள்நுழையவும்.",
         authOwnershipError: "உள்நுழைந்த உங்கள் கணக்கின் கோரிக்கைகளை மட்டுமே மாற்ற முடியும்.",
         otpCountdownLabel: "OTP காலாவதி நேரம்",
-        otpExpiredTimerLabel: "காலாவதியானது"
+        otpExpiredTimerLabel: "காலாவதியானது",
+        collectorTabHome: "முகப்பு",
+        collectorTabLive: "ஆன்லைன் செல்க",
+        collectorTabHistory: "வரலாறு",
+        collectorHomeCtaTitle: "ஸ்கிராப் பிக்கப்பிற்கு தயாரா?",
+        collectorHomeCtaDesc: "கீழே உங்கள் சேவை-அடிப்படை GPS இடம் சேமிக்கப்பட்டுள்ளதை உறுதிசெய்து, அருகிலுள்ள கோரிக்கைகளைப் பெற 'ஆன்லைன் செல்க' திறக்கவும்.",
+        collectorOpenLiveBtn: "ஆன்லைன் சென்று பிக்கப்களைப் பார் →",
+        optionalTag: "(விருப்பத்தேர்வு)",
+        requiredGpsNote: "1 கிமீ பொருத்தத்திற்கு அவசியம்",
+        defaultServiceBaseLabel: "GPS சேவை தளம்",
+        baseGpsRequiredMessage: "உங்கள் சேவை-அடிப்படை இடத்தை அமைக்க முதலில் 'தற்போதைய இடத்தைப் பயன்படுத்து (GPS)' என்பதைத் தட்டவும்.",
+        collectorStatusOnlineBadge: "ஆன்லைன் • அருகிலுள்ள கோரிக்கைகள் வருகின்றன",
+        collectorStatusOfflineBadge: "ஆஃப்லைன் • வாடிக்கையாளர்களுக்குத் தெரியாது",
+        liveSubFilterAll: "அனைத்தும் செயலில்",
+        liveSubFilterNearby: "அருகிலுள்ள கோரிக்கைகள்",
+        liveSubFilterTrips: "திட்டமிட்ட பயணங்கள்",
+        incomingPopupTag: "புதிய அருகிலுள்ள கோரிக்கை",
+        incomingPopupViewBtn: "ஆன்லைன் தாவலில் பார்",
+        incomingPopupDismissBtn: "மூடு",
+        weightPendingPickupLabel: "எடை நிலுவையில் – பிக்கப்பில் அளவிடப்படும்",
+        selectMaterialsOnlyLabel: "பொருட்களைத் தேர்ந்தெடுக்கவும்",
+        weighingNoticeTitle: "விலை மற்றும் எடை விவரம்",
+        weighedAtPickupBadge: "பிக்கப்பில் எடை",
+        weighingNoticePrompt: "மேலே ஒன்று அல்லது அதற்கு மேற்பட்ட பொருட்களைத் தேர்ந்தெடுக்கவும். இறுதித் தொகையைக் கணக்கிட சேகரிப்பாளர் பிக்கப் இடத்தில் எடை போடுவார்.",
+        weighingNoticeDisclaimer: "முன்கூட்டியே மொத்த மதிப்பீட்டுத் தொகை காட்டப்படாது. இறுதித் தொகை உண்மையான எடை, இன்றைய கிலோ விலை மற்றும் தரத்தைப் பொறுத்தது.",
+        addressLockedHint: "முகவரி மற்றும் அடையாளப் புலங்களைத் திறக்க முதலில் மேலே உங்கள் தற்போதைய GPS இடத்தைப் பதிவு செய்யவும்.",
+        addressUnlockedHint: "GPS இடம் பதிவு செய்யப்பட்டது — இப்போது உங்கள் பிக்கப் முகவரி மற்றும் அடையாளத்தை உள்ளிடலாம்.",
+        retryGpsBtn: "🔄 GPS இடத்தை மீண்டும் முயற்சிக்கவும்",
+        successUnweighed: "உங்கள் பிக்கப் கோரிக்கை சமர்ப்பிக்கப்பட்டது! சேகரிப்பாளர் பிக்கப் இடத்தில் எடை போடுவார்.",
+        unmatchedSavedNoBaseUnweighed: "கோரிக்கை இந்தச் சாதனத்தில் சேமிக்கப்பட்டது, ஆனால் இன்னும் எந்த சேகரிப்பாளரின் சேவை இடமும் சேமிக்கப்படவில்லை. அருகில் பொருந்தியதும் சேகரிப்பாளர் பிக்கப்பில் எடை போடுவார்.",
+        unmatchedSavedNoOnlineUnweighed: "கோரிக்கை இந்தச் சாதனத்தில் சேமிக்கப்பட்டது, ஆனால் இப்போது எந்த சேகரிப்பாளரும் ஆன்லைனில் இல்லை. அருகில் யாராவது ஆன்லைனில் வந்ததும் தோன்றும்.",
+        unmatchedSavedNoEligibleUnweighed: "கோரிக்கை இந்தச் சாதனத்தில் சேமிக்கப்பட்டது, ஆனால் இப்போது {maxRadius} {kmUnit}-க்குள் எடை இடப்படாத பிக்கப்பை ஏற்க அருகிலுள்ள சேகரிப்பாளர் யாரும் இல்லை.",
+        feedbackActiveUnweighedLimit: "ஏற்க முடியாது: உங்களிடம் ஏற்கனவே செயலில் உள்ள எடை இடப்படாத பிக்கப் உள்ளது. மற்றொரு எடை இடப்படாத கோரிக்கையை ஏற்கும் முன் அதை எடைபோட்டு முடிக்கவும்.",
+        feedbackCapacityFullUnweighed: "ஏற்க முடியாது: வாகனம் ஏற்கனவே {currentLoad} {kgUnit} / {max} {kgUnit} திறனில் உள்ளது.",
+        feedbackAcceptedUnweighed: "பிக்கப் ஏற்கப்பட்டது! பிக்கப் இடத்தில் எடை அளவிடப்படும் (மற்றொரு எடை இடப்படாத கோரிக்கையை ஏற்கும் முன் இதை முடிக்கவும்).",
+        pooledUnweighedLimitError: "ஒரே நேரத்தில் எடை இடப்படாத ஒரு பிக்கப் மட்டுமே அனுமதிக்கப்படும் (செயலில் உள்ள பிக்கப் மற்றும் தேர்ந்தெடுத்த பயண நிறுத்தங்கள் உட்பட).",
+        unweighedActiveLoadNote: "+ எடை இடாத பிக்கப்",
+        completeCapacityExceededError: "முடிக்க முடியாது: உண்மையான எடை சேர்த்தால் செயலில் உள்ள பயண சுமை {projected} {kgUnit} ஆகிறது, இது {max} {kgUnit} வாகனத் திறனை விட அதிகம்.",
+        demoEntryTag: "போட்டி சோதனைக் களம்",
+        demoEntryBtn: "🏆 போட்டி டெமோ பயன்முறையைத் திறக்கவும்",
+        demoPreviewTitle: "போட்டி டெமோ பயன்முறை தயார்",
+        demoPreviewDesc: "தற்காலிக அமர்வு சேமிப்பகத்தில் 3 மாதிரி கோரிக்கைகளுடன் வாடிக்கையாளர் மற்றும் சேகரிப்பாளர் செயல்பாடுகளைப் பாருங்கள். இயல்பான OTP மற்றும் சேமித்த பதிவுகள் மாறாது.",
+        demoOtpSkipBtn: "OTP இன்றி டெமோ டாஷ்போர்டைத் திற →",
+        demoExitPreviewBtn: "இயல்பான OTP உள்நுழைவுக்குத் திரும்பு",
+        demoBannerTag: "போட்டி டெமோ பயன்முறை",
+        demoBannerNotice: "மாதிரி தரவுடன் தனிப்பட்ட அமர்வு-மட்டும் சோதனைக் களம். சேமிக்கப்பட்ட பதிவுகள் மாறாது.",
+        demoSwitchToCollectorBtn: "டெமோ சேகரிப்பாளருக்கு மாறு",
+        demoSwitchToCustomerBtn: "டெமோ வாடிக்கையாளருக்கு மாறு",
+        demoResetBtn: "டெமோ தரவை மீட்டமை",
+        demoExitBtn: "டெமோ பயன்முறையிலிருந்து வெளியேறு",
+        demoSampleBadge: "மாதிரி",
+        demoGoOnlinePrompt: "டெமோ தயார் — 3 அருகிலுள்ள மாதிரி பிக்கப் கோரிக்கைகளைக் காண மேலே 'ஆன்லைனில் செல்லவும்' என்பதைக் கிளிக் செய்யவும்.",
+        demoSampleBaseLabel: "டெமோ சேவை தளம்",
+        demoSampleLoc1: "மாதிரி பிக்கப் இடம் 1",
+        demoSampleLandmark1: "மாதிரி அடையாளம் A",
+        demoSampleLoc2: "மாதிரி பிக்கப் இடம் 2",
+        demoSampleLandmark2: "மாதிரி அடையாளம் B",
+        demoSampleLoc3: "மாதிரி பிக்கப் இடம் 3",
+        demoSampleLandmark3: "மாதிரி அடையாளம் C",
+        demoResetSuccessFeedback: "டெமோ மாதிரி தரவு மீட்டமைக்கப்பட்டது (ஆன்லைனில் சென்றவுடன் 3 மாதிரி கோரிக்கைகள் தயார்).",
+        demoStorageErrorFeedback: "இந்த உலாவியில் தற்காலிக டெமோ அமர்வு சேமிப்பகத்தைத் தொடங்க முடியவில்லை."
     },
 
     te: {
@@ -2329,7 +2762,67 @@ const translations = {
         authRoleGuardError: "ఈ చర్య చేయడానికి దయచేసి సరైన పాత్రతో లాగిన్ అవ్వండి.",
         authOwnershipError: "మీరు సైన్ ఇన్ చేసిన ఖాతా అభ్యర్థనలను మాత్రమే మార్చగలరు.",
         otpCountdownLabel: "OTP మిగిలిన సమయం",
-        otpExpiredTimerLabel: "గడువు ముగిసింది"
+        otpExpiredTimerLabel: "గడువు ముగిసింది",
+        collectorTabHome: "హోమ్",
+        collectorTabLive: "ఆన్‌లైన్ వెళ్ళండి",
+        collectorTabHistory: "చరిత్ర",
+        collectorHomeCtaTitle: "స్క్రాప్ పికప్‌కు సిద్ధంగా ఉన్నారా?",
+        collectorHomeCtaDesc: "కింద మీ సర్వీస్-బేస్ GPS స్థానం సేవ్ చేయబడిందని నిర్ధారించి, దగ్గరి అభ్యర్థనలు పొందడానికి 'ఆన్‌లైన్ వెళ్ళండి' తెరవండి.",
+        collectorOpenLiveBtn: "ఆన్‌లైన్ వెళ్ళి పికప్‌లు చూడండి →",
+        optionalTag: "(ఐచ్ఛికం)",
+        requiredGpsNote: "1 కిమీ మ్యాచింగ్ కోసం అవసరం",
+        defaultServiceBaseLabel: "GPS సర్వీస్ బేస్",
+        baseGpsRequiredMessage: "మీ సర్వీస్-బేస్ స్థానాన్ని సెట్ చేయడానికి దయచేసి ముందు 'ప్రస్తుత స్థానం (GPS) ఉపయోగించండి' నొక్కండి.",
+        collectorStatusOnlineBadge: "ఆన్‌లైన్ • దగ్గరి అభ్యర్థనలు వస్తున్నాయి",
+        collectorStatusOfflineBadge: "ఆఫ్‌లైన్ • కస్టమర్లకు కనిపించడం లేదు",
+        liveSubFilterAll: "అన్నీ యాక్టివ్",
+        liveSubFilterNearby: "దగ్గరి అభ్యర్థనలు",
+        liveSubFilterTrips: "ప్లాన్ చేసిన ట్రిప్స్",
+        incomingPopupTag: "కొత్త దగ్గరి అభ్యర్థన",
+        incomingPopupViewBtn: "ఆన్‌లైన్ ట్యాబ్‌లో చూడండి",
+        incomingPopupDismissBtn: "మూసివేయండి",
+        weightPendingPickupLabel: "బరువు పెండింగ్ – పికప్ వద్ద కొలుస్తారు",
+        selectMaterialsOnlyLabel: "స్క్రాప్ రకాలను ఎంచుకోండి",
+        weighingNoticeTitle: "ధర & తూకం వివరాలు",
+        weighedAtPickupBadge: "పికప్ వద్ద తూకం",
+        weighingNoticePrompt: "పైన ఒకటి లేదా అంతకంటే ఎక్కువ స్క్రాప్ రకాలను ఎంచుకోండి. తుది చెల్లింపును లెక్కించడానికి కలెక్టర్ పికప్ స్థలంలో తూకం వేస్తారు.",
+        weighingNoticeDisclaimer: "ముందుగానే మొత్తం అంచనా చూపబడదు. తుది చెల్లింపు అసలు కొలిచిన బరువు, నేటి కిలో ధరలు మరియు నాణ్యతపై ఆధారపడి ఉంటుంది.",
+        addressLockedHint: "చిరునామా మరియు గుర్తు ఫీల్డ్‌లను అన్‌లాక్ చేయడానికి ముందుగా పైన మీ ప్రస్తుత GPS స్థానాన్ని క్యాప్చర్ చేయండి.",
+        addressUnlockedHint: "GPS స్థానం క్యాప్చర్ అయింది — ఇప్పుడు మీరు మీ పికప్ చిరునామా మరియు గుర్తును నమోదు చేయవచ్చు.",
+        retryGpsBtn: "🔄 GPS స్థానాన్ని మళ్లీ ప్రయత్నించండి",
+        successUnweighed: "మీ పికప్ అభ్యర్థన సమర్పించబడింది! కలెక్టర్ పికప్ స్థలంలో స్క్రాప్‌ను తూకం వేస్తారు.",
+        unmatchedSavedNoBaseUnweighed: "అభ్యర్థన ఈ పరికరంలో సేవ్ చేయబడింది, కానీ ఇంకా ఏ కలెక్టర్ సేవా స్థానం సేవ్ చేయబడలేదు. సమీపంలో సరిపోలినప్పుడు కలెక్టర్ పికప్ వద్ద తూకం వేస్తారు.",
+        unmatchedSavedNoOnlineUnweighed: "అభ్యర్థన ఈ పరికరంలో సేవ్ చేయబడింది, కానీ ప్రస్తుతం ఏ కలెక్టర్ ఆన్‌లైన్‌లో లేరు. సమీపంలో ఎవరైనా ఆన్‌లైన్‌లోకి వచ్చినప్పుడు కనిపిస్తుంది.",
+        unmatchedSavedNoEligibleUnweighed: "అభ్యర్థన ఈ పరికరంలో సేవ్ చేయబడింది, కానీ ప్రస్తుతం {maxRadius} {kmUnit} లోపు తూకం వేయని పికప్ తీసుకోవడానికి సమీప కలెక్టర్ ఎవరూ అందుబాటులో లేరు.",
+        feedbackActiveUnweighedLimit: "ఆమోదించలేము: మీ వద్ద ఇప్పటికే తూకం వేయని క్రియాశీల పికప్ ఉంది. మరొక తూకం వేయని అభ్యర్థనను ఆమోదించే ముందు దయచేసి దానిని తూకం వేసి పూర్తి చేయండి.",
+        feedbackCapacityFullUnweighed: "ఆమోదించలేము: వాహనం ఇప్పటికే {currentLoad} {kgUnit} / {max} {kgUnit} సామర్థ్యంతో నిండి ఉంది.",
+        feedbackAcceptedUnweighed: "పికప్ ఆమోదించబడింది! పికప్ వద్ద బరువు కొలుస్తారు (మరొక తూకం వేయని అభ్యర్థన తీసుకునే ముందు దీనిని పూర్తి చేయండి).",
+        pooledUnweighedLimitError: "ఒకేసారి తూకం వేయని ఒక పికప్‌కు మాత్రమే అనుమతి ఉంది (క్రియాశీల పికప్‌లు మరియు ఎంచుకున్న ట్రిప్ స్టాప్‌లతో సహా).",
+        unweighedActiveLoadNote: "+ తూకం వేయని పికప్",
+        completeCapacityExceededError: "పూర్తి చేయలేము: అసలు బరువుతో క్రియాశీల ట్రిప్ లోడ్ {projected} {kgUnit} అవుతుంది, ఇది {max} {kgUnit} వాహన సామర్థ్యాన్ని మించి ఉంది.",
+        demoEntryTag: "పోటీ శాండ్‌బాక్స్",
+        demoEntryBtn: "🏆 పోటీ డెమో మోడ్‌ను తెరవండి",
+        demoPreviewTitle: "పోటీ డెమో మోడ్ సిద్ధం",
+        demoPreviewDesc: "తాత్కాలిక సెషన్ స్టోరేజ్‌లో 3 నమూనా అభ్యర్థనలతో కస్టమర్ మరియు కలెక్టర్ ప్రవాహాలను పరీక్షించండి. సాధారణ OTP మరియు సేవ్ చేసిన రికార్డులు మారవు.",
+        demoOtpSkipBtn: "OTP లేకుండా డెమో డ్యాష్‌బోర్డ్ తెరవండి →",
+        demoExitPreviewBtn: "సాధారణ OTP లాగిన్‌కు తిరిగి వెళ్ళండి",
+        demoBannerTag: "పోటీ డెమో మోడ్",
+        demoBannerNotice: "నమూనా డేటాతో వేరుచేసిన సెషన్-మాత్రమే శాండ్‌బాక్స్. సేవ్ చేసిన అసలు రికార్డులు సురక్షితంగా ఉన్నాయి.",
+        demoSwitchToCollectorBtn: "డెమో కలెక్టర్‌కు మారండి",
+        demoSwitchToCustomerBtn: "డెమో కస్టమర్‌కు మారండి",
+        demoResetBtn: "డెమో డేటాను రీసెట్ చేయండి",
+        demoExitBtn: "డెమో మోడ్ నుండి నిష్క్రమించండి",
+        demoSampleBadge: "నమూనా",
+        demoGoOnlinePrompt: "డెమో సిద్ధంగా ఉంది — 3 సమీప నమూనా పికప్ అభ్యర్థనలను చూడటానికి పైన 'ఆన్‌లైన్‌లోకి వెళ్లండి' క్లిక్ చేయండి.",
+        demoSampleBaseLabel: "డెమో సర్వీస్ బేస్",
+        demoSampleLoc1: "నమూనా పికప్ స్థలం 1",
+        demoSampleLandmark1: "నమూనా గుర్తు A",
+        demoSampleLoc2: "నమూనా పికప్ స్థలం 2",
+        demoSampleLandmark2: "నమూనా గుర్తు B",
+        demoSampleLoc3: "నమూనా పికప్ స్థలం 3",
+        demoSampleLandmark3: "నమూనా గుర్తు C",
+        demoResetSuccessFeedback: "డెమో నమూనా డేటా రీసెట్ చేయబడింది (ఆన్‌లైన్ వెళ్లగానే 3 నమూనా అభ్యర్థనలు సిద్ధం).",
+        demoStorageErrorFeedback: "ఈ బ్రౌజర్‌లో తాత్కాలిక డెమో సెషన్ స్టోరేజ్‌ను ప్రారంభించలేకపోయాము."
     },
 
     kn: {
@@ -2614,7 +3107,67 @@ const translations = {
         authRoleGuardError: "ಈ ಕ್ರಿಯೆ ನಡೆಸಲು ದಯವಿಟ್ಟು ಸರಿಯಾದ ಪಾತ್ರದಲ್ಲಿ ಲಾಗಿನ್ ಮಾಡಿ.",
         authOwnershipError: "ನಿಮ್ಮ ಸೈನ್-ಇನ್ ಖಾತೆಯ ವಿನಂತಿಗಳನ್ನು ಮಾತ್ರ ನೀವು ಬದಲಾಯಿಸಬಹುದು.",
         otpCountdownLabel: "OTP ಉಳಿದ ಸಮಯ",
-        otpExpiredTimerLabel: "ಅವಧಿ ಮುಗಿದಿದೆ"
+        otpExpiredTimerLabel: "ಅವಧಿ ಮುಗಿದಿದೆ",
+        collectorTabHome: "ಹೋಮ್",
+        collectorTabLive: "ಆನ್‌ಲೈನ್ ಆಗಿ",
+        collectorTabHistory: "ಇತಿಹಾಸ",
+        collectorHomeCtaTitle: "ಸ್ಕ್ರ್ಯಾಪ್ ಪಿಕಪ್‌ಗೆ ಸಿದ್ಧರಿದ್ದೀರಾ?",
+        collectorHomeCtaDesc: "ಕೆಳಗೆ ನಿಮ್ಮ ಸೇವಾ-ಮೂಲ GPS ಸ್ಥಳ ಉಳಿಸಲಾಗಿದೆ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ, ನಂತರ ಹತ್ತಿರದ ವಿನಂತಿಗಳನ್ನು ಪಡೆಯಲು 'ಆನ್‌ಲೈನ್ ಆಗಿ' ತೆರೆಯಿರಿ.",
+        collectorOpenLiveBtn: "ಆನ್‌ಲೈನ್ ಆಗಿ ಪಿಕಪ್‌ಗಳನ್ನು ನೋಡಿ →",
+        optionalTag: "(ಐಚ್ಛಿಕ)",
+        requiredGpsNote: "1 ಕಿಮೀ ಹೊಂದಾಣಿಕೆಗೆ ಅಗತ್ಯವಿದೆ",
+        defaultServiceBaseLabel: "GPS ಸೇವಾ ಮೂಲ",
+        baseGpsRequiredMessage: "ನಿಮ್ಮ ಸೇವಾ-ಮೂಲ ಸ್ಥಳವನ್ನು ಹೊಂದಿಸಲು ದಯವಿಟ್ಟು ಮೊದಲು 'ಪ್ರಸ್ತುತ ಸ್ಥಳ ಬಳಸಿ (GPS)' ಟ್ಯಾಪ್ ಮಾಡಿ.",
+        collectorStatusOnlineBadge: "ಆನ್‌ಲೈನ್ • ಹತ್ತಿರದ ವಿನಂತಿಗಳು ಬರುತ್ತಿವೆ",
+        collectorStatusOfflineBadge: "ಆಫ್‌ಲೈನ್ • ಗ್ರಾಹಕರಿಗೆ ಕಾಣಿಸುವುದಿಲ್ಲ",
+        liveSubFilterAll: "ಎಲ್ಲಾ ಸಕ್ರಿಯ",
+        liveSubFilterNearby: "ಹತ್ತಿರದ ವಿನಂತಿಗಳು",
+        liveSubFilterTrips: "ಯೋಜಿತ ಟ್ರಿಪ್‌ಗಳು",
+        incomingPopupTag: "ಹೊಸ ಹತ್ತಿರದ ವಿನಂತಿ",
+        incomingPopupViewBtn: "ಆನ್‌ಲೈನ್ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ನೋಡಿ",
+        incomingPopupDismissBtn: "ಮುಚ್ಚಿ",
+        weightPendingPickupLabel: "ತೂಕ ಬಾಕಿ – ಪಿಕಪ್ ಸಮಯದಲ್ಲಿ ಅಳೆಯಲಾಗುತ್ತದೆ",
+        selectMaterialsOnlyLabel: "ಸ್ಕ್ರ್ಯಾಪ್ ವಸ್ತುಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+        weighingNoticeTitle: "ಬೆಲೆ ಮತ್ತು ತೂಕ ವಿವರ",
+        weighedAtPickupBadge: "ಪಿಕಪ್‌ನಲ್ಲಿ ತೂಕ",
+        weighingNoticePrompt: "ಮೇಲೆ ಒಂದು ಅಥವಾ ಹೆಚ್ಚು ಸ್ಕ್ರ್ಯಾಪ್ ವಸ್ತುಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ. ಅಂತಿಮ ಮೊತ್ತವನ್ನು ಲೆಕ್ಕಹಾಕಲು ಸಂಗ್ರಹಕಾರರು ಪಿಕಪ್ ಸ್ಥಳದಲ್ಲಿ ತೂಕ ಮಾಡುತ್ತಾರೆ.",
+        weighingNoticeDisclaimer: "ಮುಂಚಿತವಾಗಿ ಒಟ್ಟು ಅಂದಾಜು ಪಾವತಿಯನ್ನು ತೋರಿಸಲಾಗುವುದಿಲ್ಲ. ಅಂತಿಮ ಪಾವತಿಯು ನಿಜವಾದ ಅಳೆದ ತೂಕ, ಇಂದಿನ ಪ್ರತಿ ಕೆಜಿ ದರ ಮತ್ತು ಗುಣಮಟ್ಟವನ್ನು ಅವಲಂಬಿಸಿರುತ್ತದೆ.",
+        addressLockedHint: "ವಿಳಾಸ ಮತ್ತು ಗುರುತು ಕ್ಷೇತ್ರಗಳನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡಲು ಮೊದಲು ಮೇಲೆ ನಿಮ್ಮ ಪ್ರಸ್ತುತ GPS ಸ್ಥಳವನ್ನು ಸೆರೆಹಿಡಿಯಿರಿ.",
+        addressUnlockedHint: "GPS ಸ್ಥಳವನ್ನು ಸೆರೆಹಿಡಿಯಲಾಗಿದೆ — ಈಗ ನೀವು ನಿಮ್ಮ ಪಿಕಪ್ ವಿಳಾಸ ಮತ್ತು ಗುರುತನ್ನು ನಮೂದಿಸಬಹುದು.",
+        retryGpsBtn: "🔄 GPS ಸ್ಥಳವನ್ನು ಮರುಪ್ರಯತ್ನಿಸಿ",
+        successUnweighed: "ನಿಮ್ಮ ಪಿಕಪ್ ವಿನಂತಿಯನ್ನು ಸಲ್ಲಿಸಲಾಗಿದೆ! ಸಂಗ್ರಹಕಾರರು ಪಿಕಪ್ ಸ್ಥಳದಲ್ಲಿ ಸ್ಕ್ರ್ಯಾಪ್ ತೂಕ ಮಾಡುತ್ತಾರೆ.",
+        unmatchedSavedNoBaseUnweighed: "ವಿನಂತಿಯನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆದರೆ ಇನ್ನೂ ಯಾವುದೇ ಸಂಗ್ರಹಕಾರರ ಸೇವಾ ಸ್ಥಳವನ್ನು ಉಳಿಸಲಾಗಿಲ್ಲ. ಹತ್ತಿರದಲ್ಲಿ ಹೊಂದಾಣಿಕೆಯಾದಾಗ ಸಂಗ್ರಹಕಾರರು ಪಿಕಪ್‌ನಲ್ಲಿ ತೂಕ ಮಾಡುತ್ತಾರೆ.",
+        unmatchedSavedNoOnlineUnweighed: "ವಿನಂತಿಯನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆದರೆ ಪ್ರಸ್ತುತ ಯಾವುದೇ ಸಂಗ್ರಹಕಾರರು ಆನ್‌ಲೈನ್‌ನಲ್ಲಿಲ್ಲ. ಹತ್ತಿರದಲ್ಲಿ ಯಾರಾದರೂ ಆನ್‌ಲೈನ್‌ಗೆ ಬಂದಾಗ ಇದು ಕಾಣಿಸುತ್ತದೆ.",
+        unmatchedSavedNoEligibleUnweighed: "ವಿನಂತಿಯನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆದರೆ ಪ್ರಸ್ತುತ {maxRadius} {kmUnit} ಒಳಗೆ ತೂಕ ಮಾಡದ ಪಿಕಪ್ ಸ್ವೀಕರಿಸಲು ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರು ಲಭ್ಯವಿಲ್ಲ.",
+        feedbackActiveUnweighedLimit: "ಸ್ವೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: ನಿಮ್ಮ ಬಳಿ ಈಗಾಗಲೇ ಸಕ್ರಿಯ ತೂಕ ಮಾಡದ ಪಿಕಪ್ ಇದೆ. ಮತ್ತೊಂದು ತೂಕ ಮಾಡದ ವಿನಂತಿಯನ್ನು ಸ್ವೀಕರಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಅದನ್ನು ತೂಕ ಮಾಡಿ ಪೂರ್ಣಗೊಳಿಸಿ.",
+        feedbackCapacityFullUnweighed: "ಸ್ವೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: ವಾಹನವು ಈಗಾಗಲೇ {currentLoad} {kgUnit} / {max} {kgUnit} ಸಾಮರ್ಥ್ಯದಲ್ಲಿದೆ.",
+        feedbackAcceptedUnweighed: "ಪಿಕಪ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ! ಪಿಕಪ್ ಸ್ಥಳದಲ್ಲಿ ತೂಕ ಅಳೆಯಲಾಗುತ್ತದೆ (ಮತ್ತೊಂದು ತೂಕ ಮಾಡದ ವಿನಂತಿಯನ್ನು ತೆಗೆದುಕೊಳ್ಳುವ ಮೊದಲು ಇದನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ).",
+        pooledUnweighedLimitError: "ಒಂದು ಬಾರಿಗೆ ಕೇವಲ ಒಂದು ತೂಕ ಮಾಡದ ಪಿಕಪ್‌ಗೆ ಮಾತ್ರ ಅನುಮತಿ ಇದೆ (ಸಕ್ರಿಯ ಪಿಕಪ್‌ಗಳು ಮತ್ತು ಆಯ್ದ ಟ್ರಿಪ್ ಸ್ಟಾಪ್‌ಗಳು ಸೇರಿದಂತೆ).",
+        unweighedActiveLoadNote: "+ ತೂಕ ಬಾಕಿ ಪಿಕಪ್",
+        completeCapacityExceededError: "ಪೂರ್ಣಗೊಳಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: ನಿಜವಾದ ತೂಕದಿಂದ ಸಕ್ರಿಯ ಟ್ರಿಪ್ ಲೋಡ್ {projected} {kgUnit} ಆಗುತ್ತದೆ, ಇದು {max} {kgUnit} ವಾಹನ ಸಾಮರ್ಥ್ಯವನ್ನು ಮೀರಿದೆ.",
+        demoEntryTag: "ಸ್ಪರ್ಧೆ ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್",
+        demoEntryBtn: "🏆 ಸ್ಪರ್ಧೆ ಡೆಮೋ ಮೋಡ್ ತೆರೆಯಿರಿ",
+        demoPreviewTitle: "ಸ್ಪರ್ಧೆ ಡೆಮೋ ಮೋಡ್ ಸಿದ್ಧ",
+        demoPreviewDesc: "ತಾತ್ಕಾಲಿಕ ಸೆಷನ್ ಸ್ಟೋರೇಜ್‌ನಲ್ಲಿ 3 ಮಾದರಿ ವಿನಂತಿಗಳೊಂದಿಗೆ ಗ್ರಾಹಕ ಮತ್ತು ಸಂಗ್ರಹಕಾರರ ಹರಿವನ್ನು ಪ್ರಯತ್ನಿಸಿ. ಸಾಮಾನ್ಯ OTP ಮತ್ತು ಉಳಿಸಿದ ದಾಖಲೆಗಳು ಬದಲಾಗುವುದಿಲ್ಲ.",
+        demoOtpSkipBtn: "OTP ಬಿಟ್ಟು ಡೆಮೋ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ತೆರೆಯಿರಿ →",
+        demoExitPreviewBtn: "ಸಾಮಾನ್ಯ OTP ಲಾಗಿನ್‌ಗೆ ಹಿಂತಿರುಗಿ",
+        demoBannerTag: "ಸ್ಪರ್ಧೆ ಡೆಮೋ ಮೋಡ್",
+        demoBannerNotice: "ಮಾದರಿ ಡೇಟಾದೊಂದಿಗೆ ಪ್ರತ್ಯೇಕ ಸೆಷನ್-ಮಾತ್ರ ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್. ಉಳಿಸಿದ ದಾಖಲೆಗಳು ಸುರಕ್ಷಿತವಾಗಿವೆ.",
+        demoSwitchToCollectorBtn: "ಡೆಮೋ ಸಂಗ್ರಹಕಾರರಿಗೆ ಬದಲಿಸಿ",
+        demoSwitchToCustomerBtn: "ಡೆಮೋ ಗ್ರಾಹಕರಿಗೆ ಬದಲಿಸಿ",
+        demoResetBtn: "ಡೆಮೋ ಡೇಟಾ ಮರುಹೊಂದಿಸಿ",
+        demoExitBtn: "ಡೆಮೋ ಮೋಡ್‌ನಿಂದ ನಿರ್ಗಮಿಸಿ",
+        demoSampleBadge: "ಮಾದರಿ",
+        demoGoOnlinePrompt: "ಡೆಮೋ ಸಿದ್ಧವಾಗಿದೆ — ಹತ್ತಿರದ 3 ಮಾದರಿ ಪಿಕಪ್ ವಿನಂತಿಗಳನ್ನು ನೋಡಲು ಮೇಲೆ 'ಆನ್‌ಲೈನ್‌ಗೆ ಹೋಗಿ' ಕ್ಲಿಕ್ ಮಾಡಿ.",
+        demoSampleBaseLabel: "ಡೆಮೋ ಸೇವಾ ಮೂಲ",
+        demoSampleLoc1: "ಮಾದರಿ ಪಿಕಪ್ ಸ್ಥಳ 1",
+        demoSampleLandmark1: "ಮಾದರಿ ಗುರುತು A",
+        demoSampleLoc2: "ಮಾದರಿ ಪಿಕಪ್ ಸ್ಥಳ 2",
+        demoSampleLandmark2: "ಮಾದರಿ ಗುರುತು B",
+        demoSampleLoc3: "ಮಾದರಿ ಪಿಕಪ್ ಸ್ಥಳ 3",
+        demoSampleLandmark3: "ಮಾದರಿ ಗುರುತು C",
+        demoResetSuccessFeedback: "ಡೆಮೋ ಮಾದರಿ ಡೇಟಾ ಮರುಹೊಂದಿಸಲಾಗಿದೆ (ಆನ್‌ಲೈನ್‌ಗೆ ಹೋದಾಗ 3 ಮಾದರಿ ವಿನಂತಿಗಳು ಸಿದ್ಧ).",
+        demoStorageErrorFeedback: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತಾತ್ಕಾಲಿಕ ಡೆಮೋ ಸೆಷನ್ ಸ್ಟೋರೇಜ್ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
     },
 
     ml: {
@@ -2899,7 +3452,67 @@ const translations = {
         authRoleGuardError: "ഈ പ്രവൃത്തി ചെയ്യാൻ ദയവായി ശരിയായ റോളിൽ ലോഗിൻ ചെയ്യുക.",
         authOwnershipError: "സൈൻ ഇൻ ചെയ്ത നിങ്ങളുടെ അക്കൗണ്ടിലെ അഭ്യർത്ഥനകൾ മാത്രമേ മാറ്റാനാകൂ.",
         otpCountdownLabel: "OTP ശേഷിക്കുന്ന സമയം",
-        otpExpiredTimerLabel: "കാലഹരണപ്പെട്ടു"
+        otpExpiredTimerLabel: "കാലഹരണപ്പെട്ടു",
+        collectorTabHome: "ഹോം",
+        collectorTabLive: "ഓൺലൈനിൽ പോകൂ",
+        collectorTabHistory: "ചരിത്രം",
+        collectorHomeCtaTitle: "സ്ക്രാപ്പ് പിക്കപ്പിന് തയ്യാറാണോ?",
+        collectorHomeCtaDesc: "താഴെ നിങ്ങളുടെ സർവീസ്-ബേസ് GPS സ്ഥാനം സംരക്ഷിച്ചിട്ടുണ്ടെന്ന് ഉറപ്പാക്കി, അടുത്തുള്ള അഭ്യർത്ഥനകൾ ലഭിക്കാൻ 'ഓൺലൈനിൽ പോകൂ' തുറക്കുക.",
+        collectorOpenLiveBtn: "ഓൺലൈനിൽ പോയി പിക്കപ്പുകൾ കാണുക →",
+        optionalTag: "(ഐച്ഛികം)",
+        requiredGpsNote: "1 കി.മീ മാച്ചിംഗിന് ആവശ്യമാണ്",
+        defaultServiceBaseLabel: "GPS സർവീസ് ബേസ്",
+        baseGpsRequiredMessage: "നിങ്ങളുടെ സർവീസ്-ബേസ് സ്ഥാനം സജ്ജീകരിക്കാൻ ദയവായി ആദ്യം 'നിലവിലെ സ്ഥാനം (GPS) ഉപയോഗിക്കുക' ടാപ്പ് ചെയ്യുക.",
+        collectorStatusOnlineBadge: "ഓൺലൈൻ • അടുത്തുള്ള അഭ്യർത്ഥനകൾ ലഭിക്കുന്നു",
+        collectorStatusOfflineBadge: "ഓഫ്‌ലൈൻ • ഉപഭോക്താക്കൾക്ക് ദൃശ്യമല്ല",
+        liveSubFilterAll: "എല്ലാം സജീവം",
+        liveSubFilterNearby: "അടുത്തുള്ള അഭ്യർത്ഥനകൾ",
+        liveSubFilterTrips: "പ്ലാൻ ചെയ്ത ട്രിപ്പുകൾ",
+        incomingPopupTag: "പുതിയ അടുത്തുള്ള അഭ്യർത്ഥന",
+        incomingPopupViewBtn: "ഓൺലൈൻ ടാബിൽ കാണുക",
+        incomingPopupDismissBtn: "അടയ്ക്കുക",
+        weightPendingPickupLabel: "ഭാരം ബാക്കി – പിക്കപ്പ് സമയത്ത് അളക്കും",
+        selectMaterialsOnlyLabel: "സ്ക്രാപ്പ് വസ്തുക്കൾ തിരഞ്ഞെടുക്കുക",
+        weighingNoticeTitle: "വിലയും തൂക്കവും സംബന്ധിച്ച വിവരം",
+        weighedAtPickupBadge: "പിക്കപ്പിൽ തൂക്കം",
+        weighingNoticePrompt: "മുകളിൽ ഒന്നോ അതിലധികമോ സ്ക്രാപ്പ് വസ്തുക്കൾ തിരഞ്ഞെടുക്കുക. അന്തിമ തുക കണക്കാക്കാൻ ശേഖരിക്കുന്നയാൾ പിക്കപ്പ് സ്ഥലത്ത് തൂക്കം അളക്കും.",
+        weighingNoticeDisclaimer: "മൊത്തം തുക മുൻകൂട്ടി കണക്കാക്കി കാണിക്കുന്നില്ല. അന്തിമ പേയ്‌മെന്റ് യഥാർത്ഥ അളന്ന ഭാരം, ഇന്നത്തെ കിലോ നിരക്കുകൾ, ഗുണനിലവാരം എന്നിവയെ ആശ്രയിച്ചിരിക്കും.",
+        addressLockedHint: "വിലാസവും ലാൻഡ്‌മാർക്കും അൺലോക്ക് ചെയ്യാൻ ആദ്യം മുകളിൽ നിങ്ങളുടെ നിലവിലെ GPS സ്ഥലം പകർത്തുക.",
+        addressUnlockedHint: "GPS സ്ഥലം പകർത്തി — ഇപ്പോൾ നിങ്ങൾക്ക് പിക്കപ്പ് വിലാസവും ലാൻഡ്‌മാർക്കും നൽകാം.",
+        retryGpsBtn: "🔄 GPS സ്ഥലം വീണ്ടും ശ്രമിക്കുക",
+        successUnweighed: "നിങ്ങളുടെ പിക്കപ്പ് അഭ്യർത്ഥന സമർപ്പിച്ചു! ശേഖരിക്കുന്നയാൾ പിക്കപ്പ് സ്ഥലത്ത് സ്ക്രാപ്പ് തൂക്കം അളക്കും.",
+        unmatchedSavedNoBaseUnweighed: "അഭ്യർത്ഥന ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു, പക്ഷേ ഇതുവരെ ഒരു ശേഖരിക്കുന്നയാളുടെയും സേവന സ്ഥലം സേവ് ചെയ്‌തിട്ടില്ല. അടുത്ത് പൊരുത്തപ്പെടുമ്പോൾ പിക്കപ്പിൽ തൂക്കം അളക്കും.",
+        unmatchedSavedNoOnlineUnweighed: "അഭ്യർത്ഥന ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു, പക്ഷേ നിലവിൽ ആരും ഓൺലൈനിലില്ല. അടുത്ത് ആരെങ്കിലും ഓൺലൈനിൽ വരുമ്പോൾ ഇത് ലഭ്യമാകും.",
+        unmatchedSavedNoEligibleUnweighed: "അഭ്യർത്ഥന ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു, പക്ഷേ നിലവിൽ {maxRadius} {kmUnit} ചുറ്റളവിൽ തൂക്കം അളക്കാത്ത പിക്കപ്പ് എടുക്കാൻ അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ ലഭ്യമല്ല.",
+        feedbackActiveUnweighedLimit: "സ്വീകരിക്കാനാകില്ല: നിങ്ങൾക്ക് ഇതിനകം തൂക്കം അളക്കാത്ത ഒരു സജീവ പിക്കപ്പ് ഉണ്ട്. മറ്റൊരു തൂക്കം അളക്കാത്ത അഭ്യർത്ഥന സ്വീകരിക്കുന്നതിന് മുമ്പ് ദയവായി അത് തൂക്കി പൂർത്തിയാക്കുക.",
+        feedbackCapacityFullUnweighed: "സ്വീകരിക്കാനാകില്ല: വാഹനം ഇതിനകം {currentLoad} {kgUnit} / {max} {kgUnit} ശേഷിയിൽ നിറഞ്ഞിരിക്കുന്നു.",
+        feedbackAcceptedUnweighed: "പിക്കപ്പ് സ്വീകരിച്ചു! പിക്കപ്പ് സമയത്ത് ഭാരം അളക്കും (മറ്റൊരു തൂക്കം അളക്കാത്ത അഭ്യർത്ഥന എടുക്കുന്നതിന് മുമ്പ് ഇത് പൂർത്തിയാക്കുക).",
+        pooledUnweighedLimitError: "ഒരേസമയം തൂക്കം അളക്കാത്ത ഒരു പിക്കപ്പ് മാത്രമേ അനുവദിക്കൂ (സജീവ പിക്കപ്പുകളും തിരഞ്ഞെടുത്ത ട്രിപ്പ് സ്റ്റോപ്പുകളും ഉൾപ്പെടെ).",
+        unweighedActiveLoadNote: "+ തൂക്കം ബാക്കിയുള്ള പിക്കപ്പ്",
+        completeCapacityExceededError: "പൂർത്തിയാക്കാനാകില്ല: യഥാർത്ഥ ഭാരം ചേർക്കുമ്പോൾ സജീവ ട്രിപ്പ് ലോഡ് {projected} {kgUnit} ആകുന്നു, ഇത് {max} {kgUnit} വാഹന ശേഷിയെക്കാൾ കൂടുതലാണ്.",
+        demoEntryTag: "മത്സര സാൻഡ്‌ബോക്സ്",
+        demoEntryBtn: "🏆 കോമ്പറ്റീഷൻ ഡെമോ മോഡ് തുറക്കുക",
+        demoPreviewTitle: "കോമ്പറ്റീഷൻ ഡെമോ മോഡ് തയ്യാറാണ്",
+        demoPreviewDesc: "താൽക്കാലിക സെഷൻ സ്റ്റോറേജിൽ 3 മാതൃകാ അഭ്യർത്ഥനകളുമായി ഉപഭോക്തൃ, ശേഖരണ പ്രക്രിയകൾ പരീക്ഷിക്കുക. സാധാരണ OTP-യും സേവ് ചെയ്ത വിവരങ്ങളും മാറില്ല.",
+        demoOtpSkipBtn: "OTP ഒഴിവാക്കി ഡെമോ ഡാഷ്ബോർഡ് തുറക്കുക →",
+        demoExitPreviewBtn: "സാധാരണ OTP ലോഗിനിലേക്ക് മടങ്ങുക",
+        demoBannerTag: "കോമ്പറ്റീഷൻ ഡെമോ മോഡ്",
+        demoBannerNotice: "മാതൃകാ ഡാറ്റയുള്ള താൽക്കാലിക സെഷൻ സാൻഡ്‌ബോക്സ്. സേവ് ചെയ്ത യഥാർത്ഥ രേഖകൾ മാറ്റമില്ലാതെ തുടരുന്നു.",
+        demoSwitchToCollectorBtn: "ഡെമോ ശേഖരിക്കുന്നയാളിലേക്ക് മാറുക",
+        demoSwitchToCustomerBtn: "ഡെമോ ഉപഭോക്താവിലേക്ക് മാറുക",
+        demoResetBtn: "ഡെമോ ഡാറ്റ റീസെറ്റ് ചെയ്യുക",
+        demoExitBtn: "ഡെമോ മോഡ് അവസാനിപ്പിക്കുക",
+        demoSampleBadge: "മാതൃക",
+        demoGoOnlinePrompt: "ഡെമോ തയ്യാറാണ് — അടുത്തുള്ള 3 മാതൃകാ പിക്കപ്പ് അഭ്യർത്ഥനകൾ കാണാൻ മുകളിൽ 'ഓൺലൈനാകുക' ക്ലിക്ക് ചെയ്യുക.",
+        demoSampleBaseLabel: "ഡെമോ സർവീസ് ബേസ്",
+        demoSampleLoc1: "മാതൃകാ പിക്കപ്പ് സ്ഥലം 1",
+        demoSampleLandmark1: "മാതൃകാ അടയാളം A",
+        demoSampleLoc2: "മാതൃകാ പിക്കപ്പ് സ്ഥലം 2",
+        demoSampleLandmark2: "മാതൃകാ അടയാളം B",
+        demoSampleLoc3: "മാതൃകാ പിക്കപ്പ് സ്ഥലം 3",
+        demoSampleLandmark3: "മാതൃകാ അടയാളം C",
+        demoResetSuccessFeedback: "ഡെമോ മാതൃകാ ഡാറ്റ റീസെറ്റ് ചെയ്തു (ഓൺലൈൻ ആകുമ്പോൾ 3 മാതൃകാ അഭ്യർത്ഥനകൾ തയ്യാറാണ്).",
+        demoStorageErrorFeedback: "ഈ ബ്രൗസറിൽ താൽക്കാലിക ഡെമോ സെഷൻ സ്റ്റോറേജ് ആരംഭിക്കാൻ കഴിഞ്ഞില്ല."
     }
 
 };
@@ -2909,12 +3522,71 @@ const translations = {
 // CHANGE WEBSITE LANGUAGE
 // =====================================
 
+function getSavedLanguagePreference() {
+
+    try {
+        const saved = localStorage.getItem(LANGUAGE_KEY);
+        if (saved && Object.prototype.hasOwnProperty.call(translations, saved)) {
+            return saved;
+        }
+    } catch {
+        // Ignore storage read errors in restricted contexts
+    }
+    return null;
+
+}
+
+
+function saveLanguagePreference(lang) {
+
+    if (!lang || !Object.prototype.hasOwnProperty.call(translations, lang)) return;
+    try {
+        localStorage.setItem(LANGUAGE_KEY, lang);
+    } catch {
+        // Ignore storage write errors in restricted contexts
+    }
+
+}
+
+
+function initializeLanguagePreference() {
+
+    const initialLanguage = getSavedLanguagePreference() || DEFAULT_LANGUAGE;
+    const languageSelect = document.getElementById("language");
+    if (languageSelect && languageSelect.value !== initialLanguage) {
+        languageSelect.value = initialLanguage;
+    }
+    document.documentElement.lang = initialLanguage;
+    return initialLanguage;
+
+}
+
+
+function handleLanguageSelectionChange() {
+
+    const languageSelect = document.getElementById("language");
+    const chosenLanguage = languageSelect && Object.prototype.hasOwnProperty.call(translations, languageSelect.value)
+        ? languageSelect.value
+        : DEFAULT_LANGUAGE;
+
+    if (languageSelect && languageSelect.value !== chosenLanguage) {
+        languageSelect.value = chosenLanguage;
+    }
+    saveLanguagePreference(chosenLanguage);
+    changeLanguage();
+
+}
+
+
 function getLanguageText() {
 
     const languageSelect = document.getElementById("language");
-    const selectedLanguage = languageSelect ? languageSelect.value : "en";
+    const selectValue = languageSelect ? languageSelect.value : "";
+    const selectedLanguage = (selectValue && Object.prototype.hasOwnProperty.call(translations, selectValue))
+        ? selectValue
+        : (getSavedLanguagePreference() || DEFAULT_LANGUAGE);
 
-    return translations[selectedLanguage] || translations.en;
+    return translations[selectedLanguage] || translations[DEFAULT_LANGUAGE] || translations.en;
 
 }
 
@@ -2961,8 +3633,8 @@ function formatTripLabel(trip, languageText) {
 function parseCollectorBase(parsed) {
 
     const coords = getValidCoordinates(parsed);
+    if (!coords) return null;
     const label = String(parsed && parsed.label ? parsed.label : "").trim();
-    if (!coords || !label) return null;
     return {
         label,
         lat: coords.lat,
@@ -2972,7 +3644,283 @@ function parseCollectorBase(parsed) {
 }
 
 
+function getCollectorBaseDisplayLabel(baseRecord, languageText) {
+
+    const activeLang = languageText || getLanguageText();
+    const label = String(baseRecord && baseRecord.label ? baseRecord.label : "").trim();
+    if (label) return label;
+    if (getValidCoordinates(baseRecord)) {
+        return activeLang.defaultServiceBaseLabel || "GPS Service Base";
+    }
+    return "";
+
+}
+
+
+function isDemoModeActive() {
+
+    try {
+        if (sessionStorage.getItem(DEMO_MODE_KEY) !== "true") {
+            return false;
+        }
+        const rawSession = sessionStorage.getItem(AUTH_SESSION_KEY);
+        if (!rawSession) return false;
+        const parsed = JSON.parse(rawSession);
+        return Boolean(parsed && typeof parsed === "object" && parsed.isDemo === true);
+    } catch {
+        return false;
+    }
+
+}
+
+
+function buildDefaultDemoCollectors() {
+
+    const languageText = getLanguageText();
+    return [
+        {
+            id: DEMO_COLLECTOR_ID,
+            name: languageText.signedInCollectorLabel ? `${languageText.signedInCollectorLabel} (Demo)` : "Demo Collector",
+            phone: DEMO_COLLECTOR_PHONE,
+            online: false,
+            base: {
+                label: languageText.demoSampleBaseLabel || "Demo Service Base",
+                lat: 21.1702,
+                lng: 72.8311
+            },
+            isDemoSampleBase: true
+        }
+    ];
+
+}
+
+
+function buildDefaultDemoRequests() {
+
+    const languageText = getLanguageText();
+    const now = Date.now();
+    return [
+        {
+            id: "demo_req_sample_1",
+            isDemoSample: true,
+            demoLocationKey: "demoSampleLoc1",
+            demoLandmarkKey: "demoSampleLandmark1",
+            customerPhone: DEMO_CUSTOMER_PHONE,
+            items: [
+                { material: "Paper", weight: 0, unitPrice: SCRAP_PRICES.Paper, estimatedPrice: 0 },
+                { material: "Cardboard", weight: 0, unitPrice: SCRAP_PRICES.Cardboard, estimatedPrice: 0 }
+            ],
+            weightPendingAtPickup: true,
+            totalWeight: 0,
+            totalEstimatedPrice: 0,
+            location: languageText.demoSampleLoc1 || "Sample Pickup Location 1",
+            landmark: languageText.demoSampleLandmark1 || "Sample Landmark A",
+            lat: 21.1728,
+            lng: 72.8325,
+            addressConfirmedByCustomer: true,
+            status: "pending",
+            matchReason: "matched",
+            pickupStarted: false,
+            tripId: null,
+            tripOrder: null,
+            createdAtMs: now - 60000,
+            createdAtLabel: new Date(now - 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        },
+        {
+            id: "demo_req_sample_2",
+            isDemoSample: true,
+            demoLocationKey: "demoSampleLoc2",
+            demoLandmarkKey: "demoSampleLandmark2",
+            customerPhone: DEMO_CUSTOMER_PHONE,
+            items: [
+                { material: "Plastic", weight: 0, unitPrice: SCRAP_PRICES.Plastic, estimatedPrice: 0 }
+            ],
+            weightPendingAtPickup: true,
+            totalWeight: 0,
+            totalEstimatedPrice: 0,
+            location: languageText.demoSampleLoc2 || "Sample Pickup Location 2",
+            landmark: languageText.demoSampleLandmark2 || "Sample Landmark B",
+            lat: 21.1745,
+            lng: 72.8342,
+            addressConfirmedByCustomer: true,
+            status: "pending",
+            matchReason: "matched",
+            pickupStarted: false,
+            tripId: null,
+            tripOrder: null,
+            createdAtMs: now - 120000,
+            createdAtLabel: new Date(now - 120000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        },
+        {
+            id: "demo_req_sample_3",
+            isDemoSample: true,
+            demoLocationKey: "demoSampleLoc3",
+            demoLandmarkKey: "demoSampleLandmark3",
+            customerPhone: DEMO_CUSTOMER_PHONE,
+            items: [
+                { material: "Iron", weight: 0, unitPrice: SCRAP_PRICES.Iron, estimatedPrice: 0 },
+                { material: "Metal", weight: 0, unitPrice: SCRAP_PRICES.Metal, estimatedPrice: 0 }
+            ],
+            weightPendingAtPickup: true,
+            totalWeight: 0,
+            totalEstimatedPrice: 0,
+            location: languageText.demoSampleLoc3 || "Sample Pickup Location 3",
+            landmark: languageText.demoSampleLandmark3 || "Sample Landmark C",
+            lat: 21.1636,
+            lng: 72.8345,
+            addressConfirmedByCustomer: true,
+            status: "pending",
+            matchReason: "matched",
+            pickupStarted: false,
+            tripId: null,
+            tripOrder: null,
+            createdAtMs: now - 180000,
+            createdAtLabel: new Date(now - 180000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        }
+    ];
+
+}
+
+
+function getDemoCollectors() {
+
+    try {
+        const raw = sessionStorage.getItem(DEMO_COLLECTORS_KEY);
+        if (!raw) return buildDefaultDemoCollectors();
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+            return buildDefaultDemoCollectors();
+        }
+        return parsed.map((item, idx) => normalizeCollectorProfile(item, idx));
+    } catch {
+        return buildDefaultDemoCollectors();
+    }
+
+}
+
+
+function saveDemoCollectors(collectors) {
+
+    try {
+        sessionStorage.setItem(DEMO_COLLECTORS_KEY, JSON.stringify(collectors));
+        return true;
+    } catch {
+        return false;
+    }
+
+}
+
+
+function getDemoRequests() {
+
+    try {
+        const raw = sessionStorage.getItem(DEMO_REQUESTS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+
+}
+
+
+function saveDemoRequests(requests) {
+
+    try {
+        sessionStorage.setItem(DEMO_REQUESTS_KEY, JSON.stringify(requests));
+        return true;
+    } catch {
+        return false;
+    }
+
+}
+
+
+function getDemoTrips() {
+
+    try {
+        const raw = sessionStorage.getItem(DEMO_TRIPS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+
+}
+
+
+function saveDemoTrips(trips) {
+
+    try {
+        sessionStorage.setItem(DEMO_TRIPS_KEY, JSON.stringify(trips));
+        return true;
+    } catch {
+        return false;
+    }
+
+}
+
+
+function clearDemoSessionStorage() {
+
+    [DEMO_MODE_KEY, DEMO_REQUESTS_KEY, DEMO_TRIPS_KEY, DEMO_COLLECTORS_KEY].forEach(key => {
+        try {
+            sessionStorage.removeItem(key);
+        } catch {
+            // Ignore sessionStorage errors in restricted contexts
+        }
+    });
+
+}
+
+
+function seedDemoSessionData() {
+
+    const collectorsOk = saveDemoCollectors(buildDefaultDemoCollectors());
+    const requestsOk = saveDemoRequests(buildDefaultDemoRequests());
+    const tripsOk = saveDemoTrips([]);
+    return collectorsOk && requestsOk && tripsOk;
+
+}
+
+
+function ensureDemoSessionSeeded() {
+
+    let hasCollectors = false;
+    let hasRequests = false;
+    let hasTrips = false;
+
+    try {
+        const rawCols = sessionStorage.getItem(DEMO_COLLECTORS_KEY);
+        hasCollectors = Boolean(rawCols && Array.isArray(JSON.parse(rawCols)) && JSON.parse(rawCols).length > 0);
+    } catch {
+        hasCollectors = false;
+    }
+    try {
+        const rawReqs = sessionStorage.getItem(DEMO_REQUESTS_KEY);
+        hasRequests = Boolean(rawReqs && Array.isArray(JSON.parse(rawReqs)));
+    } catch {
+        hasRequests = false;
+    }
+    try {
+        const rawTrips = sessionStorage.getItem(DEMO_TRIPS_KEY);
+        hasTrips = Boolean(rawTrips && Array.isArray(JSON.parse(rawTrips)));
+    } catch {
+        hasTrips = false;
+    }
+
+    if (!hasCollectors) saveDemoCollectors(buildDefaultDemoCollectors());
+    if (!hasRequests) saveDemoRequests(buildDefaultDemoRequests());
+    if (!hasTrips) saveDemoTrips([]);
+
+}
+
+
 function readLegacyCollectorOnline() {
+
+    if (isDemoModeActive()) return false;
 
     try {
         return localStorage.getItem(ONLINE_KEY) === "true";
@@ -2984,6 +3932,8 @@ function readLegacyCollectorOnline() {
 
 
 function readLegacyCollectorBase() {
+
+    if (isDemoModeActive()) return null;
 
     try {
         const raw = localStorage.getItem(BASE_LOCATION_KEY);
@@ -2997,6 +3947,8 @@ function readLegacyCollectorBase() {
 
 
 function writeLegacyCollectorMirror(collector) {
+
+    if (isDemoModeActive()) return;
 
     if (!collector || collector.id !== DEFAULT_COLLECTOR_ID) {
         return;
@@ -3038,6 +3990,9 @@ function readTabAuthSession() {
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return null;
+        const isDemo = parsed.isDemo === true;
+        const demoFlag = sessionStorage.getItem(DEMO_MODE_KEY) === "true";
+        if (isDemo !== demoFlag) return null;
         const role = parsed.role === "customer" || parsed.role === "collector" ? parsed.role : "";
         const phone = normalizePhoneNumber(parsed.phone);
         if (!role || !phone) return null;
@@ -3048,6 +4003,7 @@ function readTabAuthSession() {
                 role,
                 phone,
                 collectorId,
+                isDemo,
                 loggedInAtMs: Number(parsed.loggedInAtMs) || Date.now()
             };
         }
@@ -3055,6 +4011,7 @@ function readTabAuthSession() {
             role,
             phone,
             collectorId: null,
+            isDemo,
             loggedInAtMs: Number(parsed.loggedInAtMs) || Date.now()
         };
     } catch {
@@ -3074,6 +4031,7 @@ function writeTabAuthSession(session) {
         role: session.role,
         phone,
         collectorId: session.role === "collector" ? String(session.collectorId || "").trim() : null,
+        isDemo: session.isDemo === true,
         loggedInAtMs: Number(session.loggedInAtMs) || Date.now()
     };
     if (payload.role === "collector" && !payload.collectorId) return false;
@@ -3157,6 +4115,11 @@ function normalizeCollectorProfile(raw, index) {
 
 function saveCollectors(collectors) {
 
+    if (isDemoModeActive()) {
+        saveDemoCollectors(collectors);
+        return;
+    }
+
     try {
         localStorage.setItem(COLLECTORS_KEY, JSON.stringify(collectors));
     } catch {
@@ -3167,6 +4130,8 @@ function saveCollectors(collectors) {
 
 
 function migrateLegacySingleCollectorData(requestsChangedOnly) {
+
+    if (isDemoModeActive()) return;
 
     const requests = getRequests();
     let reqUpdated = false;
@@ -3197,6 +4162,8 @@ function migrateLegacySingleCollectorData(requestsChangedOnly) {
 
 
 function migrateLegacyCustomerOwnership(customerPhone) {
+
+    if (isDemoModeActive()) return false;
 
     const normalizedPhone = normalizePhoneNumber(customerPhone);
     if (!normalizedPhone) return false;
@@ -3309,6 +4276,11 @@ function hasCollectorProfileActivity(collector, requests, trips) {
 
 function resolveOrCreateCollectorByPhone(phone) {
 
+    if (isDemoModeActive()) {
+        const demoCols = getDemoCollectors();
+        return demoCols[0] || buildDefaultDemoCollectors()[0];
+    }
+
     const normalizedPhone = normalizePhoneNumber(phone);
     if (!normalizedPhone) return null;
 
@@ -3353,6 +4325,24 @@ function resolveOrCreateCollectorByPhone(phone) {
 
 
 function ensureCollectorsMigrated(forceMigration) {
+
+    if (isDemoModeActive()) {
+        ensureDemoSessionSeeded();
+        const demoCols = getDemoCollectors();
+        const authSession = readTabAuthSession();
+        if (authSession && authSession.role === "collector" && authSession.collectorId) {
+            const validDemo = demoCols.some(col => col.id === authSession.collectorId)
+                ? authSession.collectorId
+                : "";
+            activeCollectorId = validDemo;
+            if (validDemo) {
+                writeTabActiveCollectorId(validDemo);
+            }
+        } else {
+            activeCollectorId = "";
+        }
+        return demoCols;
+    }
 
     let existing = null;
     let justCreatedCollectors = false;
@@ -3437,6 +4427,11 @@ function ensureCollectorsMigrated(forceMigration) {
 
 
 function getCollectors() {
+
+    if (isDemoModeActive()) {
+        ensureDemoSessionSeeded();
+        return getDemoCollectors();
+    }
 
     return ensureCollectorsMigrated(false);
 
@@ -3747,6 +4742,270 @@ function syncSessionBadges() {
 }
 
 
+function syncDemoModeUi() {
+
+    const authSession = readTabAuthSession();
+    const demoActive = isDemoModeActive();
+
+    const customerBanner = document.getElementById("customer-demo-banner");
+    const collectorBanner = document.getElementById("collector-demo-banner");
+    if (customerBanner) {
+        customerBanner.style.display = demoActive && authSession && authSession.role === "customer" ? "flex" : "none";
+    }
+    if (collectorBanner) {
+        collectorBanner.style.display = demoActive && authSession && authSession.role === "collector" ? "flex" : "none";
+    }
+
+    const demoEntryPanel = document.getElementById("demo-entry-panel");
+    const demoModeOtpBox = document.getElementById("demo-mode-otp-box");
+    const phoneStep = document.getElementById("auth-phone-step");
+    const otpStep = document.getElementById("auth-otp-step");
+
+    if (!authSession) {
+        if (demoEntryPanel) {
+            demoEntryPanel.style.display = demoLoginEnabled ? "none" : "flex";
+        }
+        if (demoModeOtpBox) {
+            demoModeOtpBox.style.display = demoLoginEnabled ? "flex" : "none";
+        }
+        if (demoLoginEnabled) {
+            if (phoneStep) phoneStep.style.display = "none";
+            if (otpStep) otpStep.style.display = "none";
+        } else {
+            const hasPendingOtp = Boolean(pendingAuthState.otpCode && pendingAuthState.phone);
+            if (phoneStep) phoneStep.style.display = hasPendingOtp ? "none" : "flex";
+            if (otpStep) otpStep.style.display = hasPendingOtp ? "flex" : "none";
+        }
+    } else {
+        demoLoginEnabled = false;
+        if (demoEntryPanel) demoEntryPanel.style.display = "flex";
+        if (demoModeOtpBox) demoModeOtpBox.style.display = "none";
+    }
+
+}
+
+
+function toggleDemoLoginMode(enable) {
+
+    const authSession = readTabAuthSession();
+    if (authSession) {
+        syncViewWithSession();
+        return;
+    }
+
+    demoLoginEnabled = Boolean(enable);
+    setAuthFeedback(null, false);
+    syncDemoModeUi();
+
+}
+
+
+function skipDemoOtpLogin() {
+
+    if (!demoLoginEnabled) return;
+
+    const targetRole = pendingAuthState.role === "collector" ? "collector" : "customer";
+
+    stopDemoOtpCountdown();
+    clearPendingOtpStorage();
+    pendingAuthState.phone = "";
+    pendingAuthState.otpCode = "";
+    pendingAuthState.expiresAtMs = 0;
+
+    selectedPoolIds.clear();
+    isEditingCollectorBase = false;
+    pendingCollectorCoords = null;
+    pendingCustomerCoords = null;
+    collectorActiveSection = "home";
+    collectorLiveSubView = "all";
+    handledIncomingPopupIds.clear();
+    const popupEl = document.getElementById("incoming-request-popup");
+    if (popupEl) {
+        popupEl.style.display = "none";
+        popupEl.innerHTML = "";
+    }
+    closeCompletePickupModal();
+    setCollectorFeedback("", false);
+    clearTransientDashboardForms();
+
+    let activated = false;
+    try {
+        clearDemoSessionStorage();
+        clearTabAuthSession();
+
+        const seededOk = seedDemoSessionData();
+        const demoSessionPayload = targetRole === "collector"
+            ? {
+                role: "collector",
+                phone: DEMO_COLLECTOR_PHONE,
+                collectorId: DEMO_COLLECTOR_ID,
+                isDemo: true,
+                loggedInAtMs: Date.now()
+            }
+            : {
+                role: "customer",
+                phone: DEMO_CUSTOMER_PHONE,
+                collectorId: null,
+                isDemo: true,
+                loggedInAtMs: Date.now()
+            };
+
+        const sessionOk = writeTabAuthSession(demoSessionPayload);
+        sessionStorage.setItem(DEMO_MODE_KEY, "true");
+        activated = Boolean(seededOk && sessionOk && isDemoModeActive());
+    } catch {
+        activated = false;
+    }
+
+    if (!activated) {
+        clearDemoSessionStorage();
+        clearTabAuthSession();
+        demoLoginEnabled = false;
+        syncViewWithSession();
+        setAuthFeedback("demoStorageErrorFeedback", true);
+        return;
+    }
+
+    demoLoginEnabled = false;
+    if (targetRole === "collector") {
+        setActiveCollectorId(DEMO_COLLECTOR_ID);
+        recheckUnmatchedRequests();
+        setCollectorFeedbackState("demoGoOnlinePrompt", null, false);
+    } else {
+        activeCollectorId = "";
+        collectorOnline = false;
+        collectorBase = null;
+    }
+
+    syncViewWithSession();
+    refreshAllDashboards();
+
+}
+
+
+function switchDemoRole(role) {
+
+    if (!isDemoModeActive()) return;
+    if (role !== "customer" && role !== "collector") return;
+
+    ensureDemoSessionSeeded();
+    pendingCustomerCoords = null;
+    pendingCollectorCoords = null;
+    isEditingCollectorBase = false;
+    selectedPoolIds.clear();
+    closeCompletePickupModal();
+    clearTransientDashboardForms();
+
+    if (role === "collector") {
+        const demoCols = getDemoCollectors();
+        const demoCol = demoCols[0] || buildDefaultDemoCollectors()[0];
+        writeTabAuthSession({
+            role: "collector",
+            phone: demoCol.phone || DEMO_COLLECTOR_PHONE,
+            collectorId: demoCol.id,
+            isDemo: true,
+            loggedInAtMs: Date.now()
+        });
+        setActiveCollectorId(demoCol.id);
+        collectorActiveSection = "home";
+        collectorLiveSubView = "all";
+        recheckUnmatchedRequests();
+        if (!collectorOnline) {
+            setCollectorFeedbackState("demoGoOnlinePrompt", null, false);
+        }
+    } else {
+        writeTabAuthSession({
+            role: "customer",
+            phone: DEMO_CUSTOMER_PHONE,
+            collectorId: null,
+            isDemo: true,
+            loggedInAtMs: Date.now()
+        });
+        activeCollectorId = "";
+        collectorOnline = false;
+        collectorBase = null;
+    }
+
+    syncViewWithSession();
+    refreshAllDashboards();
+
+}
+
+
+function resetDemoSessionData() {
+
+    if (!isDemoModeActive()) return;
+
+    const currentSession = readTabAuthSession();
+    const currentRole = currentSession && currentSession.role === "collector" ? "collector" : "customer";
+
+    selectedPoolIds.clear();
+    handledIncomingPopupIds.clear();
+    isEditingCollectorBase = false;
+    pendingCollectorCoords = null;
+    pendingCustomerCoords = null;
+    collectorActiveSection = "home";
+    collectorLiveSubView = "all";
+
+    const popupEl = document.getElementById("incoming-request-popup");
+    if (popupEl) {
+        popupEl.style.display = "none";
+        popupEl.innerHTML = "";
+    }
+    closeCompletePickupModal();
+    setCollectorFeedback("", false);
+    clearTransientDashboardForms();
+
+    seedDemoSessionData();
+
+    if (currentRole === "collector") {
+        setActiveCollectorId(DEMO_COLLECTOR_ID);
+        setCollectorFeedbackState("demoResetSuccessFeedback", null, false);
+    } else {
+        activeCollectorId = "";
+        collectorOnline = false;
+        collectorBase = null;
+    }
+
+    syncViewWithSession();
+    refreshAllDashboards();
+
+}
+
+
+function exitDemoMode() {
+
+    demoLoginEnabled = false;
+    clearDemoSessionStorage();
+    clearTabAuthSession();
+    activeCollectorId = "";
+    collectorOnline = false;
+    collectorBase = null;
+    isEditingCollectorBase = false;
+    pendingCollectorCoords = null;
+    pendingCustomerCoords = null;
+    selectedPoolIds.clear();
+    collectorActiveSection = "home";
+    collectorLiveSubView = "all";
+    handledIncomingPopupIds.clear();
+
+    const popupEl = document.getElementById("incoming-request-popup");
+    if (popupEl) {
+        popupEl.style.display = "none";
+        popupEl.innerHTML = "";
+    }
+    closeCompletePickupModal();
+    setCollectorFeedback("", false);
+    clearTransientDashboardForms();
+
+    resetDemoOtpStep(true);
+    selectLoginRole("customer");
+    syncViewWithSession();
+    refreshAllDashboards();
+
+}
+
+
 function syncViewWithSession() {
 
     const authSession = readTabAuthSession();
@@ -3763,6 +5022,7 @@ function syncViewWithSession() {
         if (collectorDash) collectorDash.style.display = "none";
         if (footer) footer.style.display = "none";
         syncSessionBadges();
+        syncDemoModeUi();
         return;
     }
 
@@ -3774,6 +5034,7 @@ function syncViewWithSession() {
         if (collectorDash) collectorDash.style.display = "block";
         if (footer) footer.style.display = "none";
         syncSessionBadges();
+        syncDemoModeUi();
         return;
     }
 
@@ -3784,6 +5045,7 @@ function syncViewWithSession() {
     if (collectorDash) collectorDash.style.display = "none";
     if (footer) footer.style.display = "block";
     syncSessionBadges();
+    syncDemoModeUi();
 
 }
 
@@ -3952,9 +5214,19 @@ function verifyDemoOtp() {
     const verifiedPhone = pendingAuthState.phone;
 
     selectedPoolIds.clear();
+    demoLoginEnabled = false;
+    clearDemoSessionStorage();
     isEditingCollectorBase = false;
     pendingCollectorCoords = null;
     pendingCustomerCoords = null;
+    collectorActiveSection = "home";
+    collectorLiveSubView = "all";
+    handledIncomingPopupIds.clear();
+    const popupEl = document.getElementById("incoming-request-popup");
+    if (popupEl) {
+        popupEl.style.display = "none";
+        popupEl.innerHTML = "";
+    }
     closeCompletePickupModal();
     setCollectorFeedback("", false);
     clearTransientDashboardForms();
@@ -3969,6 +5241,7 @@ function verifyDemoOtp() {
             role: "customer",
             phone: verifiedPhone,
             collectorId: null,
+            isDemo: false,
             loggedInAtMs: Date.now()
         });
     } else {
@@ -3981,6 +5254,7 @@ function verifyDemoOtp() {
             role: "collector",
             phone: verifiedPhone,
             collectorId: collector.id,
+            isDemo: false,
             loggedInAtMs: Date.now()
         });
         setActiveCollectorId(collector.id);
@@ -4031,6 +5305,12 @@ function clearTransientDashboardForms() {
         delete customerGpsStatus.dataset.state;
     }
 
+    const customerRetryBtn = document.getElementById("customer-gps-retry-btn");
+    if (customerRetryBtn) {
+        customerRetryBtn.style.display = "none";
+    }
+    syncCustomerAddressFieldsLock();
+
     const baseStatus = document.getElementById("collector-base-status");
     if (baseStatus) {
         baseStatus.textContent = "";
@@ -4042,6 +5322,13 @@ function clearTransientDashboardForms() {
 
 function logoutUser() {
 
+    if (isDemoModeActive()) {
+        exitDemoMode();
+        return;
+    }
+
+    demoLoginEnabled = false;
+    clearDemoSessionStorage();
     clearTabAuthSession();
     activeCollectorId = "";
     collectorOnline = false;
@@ -4050,6 +5337,14 @@ function logoutUser() {
     pendingCollectorCoords = null;
     pendingCustomerCoords = null;
     selectedPoolIds.clear();
+    collectorActiveSection = "home";
+    collectorLiveSubView = "all";
+    handledIncomingPopupIds.clear();
+    const popupEl = document.getElementById("incoming-request-popup");
+    if (popupEl) {
+        popupEl.style.display = "none";
+        popupEl.innerHTML = "";
+    }
     closeCompletePickupModal();
     setCollectorFeedback("", false);
     clearTransientDashboardForms();
@@ -4162,7 +5457,7 @@ function loadCollectorOnline(collectorId) {
     if (target) {
         return Boolean(target.online);
     }
-    if (targetId === DEFAULT_COLLECTOR_ID) {
+    if (!isDemoModeActive() && targetId === DEFAULT_COLLECTOR_ID) {
         return readLegacyCollectorOnline();
     }
     return false;
@@ -4186,6 +5481,9 @@ function saveCollectorOnline(status) {
     });
 
     saveCollectors(nextCollectors);
+    if (isDemoModeActive()) {
+        return;
+    }
     if (updatedCollector) {
         writeLegacyCollectorMirror(updatedCollector);
     } else {
@@ -4256,7 +5554,7 @@ function loadCollectorBase(collectorId) {
     if (target) {
         return parseCollectorBase(target.base);
     }
-    if (targetId === DEFAULT_COLLECTOR_ID) {
+    if (!isDemoModeActive() && targetId === DEFAULT_COLLECTOR_ID) {
         return readLegacyCollectorBase();
     }
     return null;
@@ -4280,6 +5578,9 @@ function saveCollectorBase(base) {
     });
 
     saveCollectors(nextCollectors);
+    if (isDemoModeActive()) {
+        return;
+    }
     if (updatedCollector) {
         writeLegacyCollectorMirror(updatedCollector);
         return;
@@ -4325,6 +5626,10 @@ function isPickupStarted(req) {
 
 function getTrips() {
 
+    if (isDemoModeActive()) {
+        return getDemoTrips();
+    }
+
     try {
         const raw = localStorage.getItem(TRIPS_KEY);
         if (!raw) return [];
@@ -4338,6 +5643,11 @@ function getTrips() {
 
 
 function saveTrips(trips) {
+
+    if (isDemoModeActive()) {
+        saveDemoTrips(trips);
+        return;
+    }
 
     try {
         localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
@@ -4434,7 +5744,7 @@ function verifyWithinServiceRadius(coordsOrRecord, baseRecord) {
 
     const activeBase = baseRecord !== undefined ? baseRecord : collectorBase;
     const baseCoords = getValidCoordinates(activeBase);
-    if (!baseCoords || !activeBase || !String(activeBase.label || "").trim()) {
+    if (!baseCoords || !activeBase) {
         return { ok: false, reason: "noCollectorBase", distanceKm: null };
     }
 
@@ -4466,6 +5776,32 @@ function isWithinRadius(req) {
 }
 
 
+function isUnweighedRequest(req) {
+
+    if (!req) return false;
+    if (req.status === "completed" && isVerifiedCompletedPickup(req)) return false;
+    return Boolean(req.weightPendingAtPickup) || getRequestTotalWeight(req) <= 0;
+
+}
+
+
+function hasActiveUnweighedPickup(requestsInput, collectorId) {
+
+    const targetCollectorId = collectorId || getActiveCollectorId();
+    if (!targetCollectorId) return false;
+
+    const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
+    return requests.some(
+        req =>
+            req &&
+            req.status === "accepted" &&
+            isExplicitlyAssignedToCollector(req, targetCollectorId) &&
+            isUnweighedRequest(req)
+    );
+
+}
+
+
 function evaluateCustomerRequestMatching(coordsOrRecord, reqWeight, requestsInput, existingReq) {
 
     const customerCoords = getValidCoordinates(coordsOrRecord);
@@ -4486,6 +5822,7 @@ function evaluateCustomerRequestMatching(coordsOrRecord, reqWeight, requestsInpu
 
     const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
     const weight = roundWeight(reqWeight);
+    const reqIsUnweighed = existingReq ? isUnweighedRequest(existingReq) : weight <= 0;
 
     const eligibleCollectors = collectors.filter(col => {
         if (!loadCollectorOnline(col.id)) return false;
@@ -4494,6 +5831,9 @@ function evaluateCustomerRequestMatching(coordsOrRecord, reqWeight, requestsInpu
         if (!verifyWithinServiceRadius(customerCoords, base).ok) return false;
         if (existingReq && isRejectedByCollector(existingReq, col.id)) return false;
         const activeLoad = getAcceptedLoad(requests, col.id);
+        if (reqIsUnweighed) {
+            return !hasActiveUnweighedPickup(requests, col.id) && activeLoad < MAX_CAPACITY_KG;
+        }
         return roundWeight(activeLoad + weight) <= MAX_CAPACITY_KG;
     });
 
@@ -4544,6 +5884,10 @@ function recheckUnmatchedRequests(requestsInput) {
 
 function getRequests() {
 
+    if (isDemoModeActive()) {
+        return getDemoRequests();
+    }
+
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return [];
@@ -4557,6 +5901,11 @@ function getRequests() {
 
 
 function saveRequests(requests) {
+
+    if (isDemoModeActive()) {
+        saveDemoRequests(requests);
+        return;
+    }
 
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(requests));
@@ -4939,17 +6288,254 @@ function setCollectorFeedback(text, isError) {
 function syncAvailabilityButton() {
 
     const button = document.getElementById("availability-btn");
-    if (!button) return;
-
+    const liveDot = document.getElementById("collector-live-dot");
+    const statusHero = document.querySelector(".collector-status-hero");
+    const statusPill = document.getElementById("collector-live-status-pill");
     const languageText = getLanguageText();
 
-    if (collectorOnline) {
-        button.textContent = languageText.goOffline;
-        button.style.background = "#B23A32";
-    } else {
-        button.textContent = languageText.goOnline;
-        button.style.background = "#20894A";
+    if (button) {
+        if (collectorOnline) {
+            button.textContent = languageText.goOffline;
+            button.style.background = "#B23A32";
+        } else {
+            button.textContent = languageText.goOnline;
+            button.style.background = "#20894A";
+        }
     }
+
+    if (liveDot) {
+        liveDot.classList.toggle("online", Boolean(collectorOnline));
+        liveDot.classList.toggle("offline", !collectorOnline);
+    }
+
+    if (statusHero) {
+        statusHero.classList.toggle("is-online", Boolean(collectorOnline));
+    }
+
+    if (statusPill) {
+        statusPill.classList.toggle("online", Boolean(collectorOnline));
+        statusPill.classList.toggle("offline", !collectorOnline);
+        statusPill.textContent = collectorOnline
+            ? (languageText.collectorStatusOnlineBadge || "ONLINE • Accepting Nearby Pickups")
+            : (languageText.collectorStatusOfflineBadge || "OFFLINE • Not Visible to Customers");
+    }
+
+}
+
+
+function syncCollectorSectionUi() {
+
+    const validSections = ["home", "live", "history"];
+    if (!validSections.includes(collectorActiveSection)) {
+        collectorActiveSection = "home";
+    }
+
+    const sectionMap = {
+        home: document.getElementById("collector-view-home"),
+        live: document.getElementById("collector-view-live"),
+        history: document.getElementById("collector-view-history")
+    };
+    const tabMap = {
+        home: document.getElementById("collector-tab-home"),
+        live: document.getElementById("collector-tab-live"),
+        history: document.getElementById("collector-tab-history")
+    };
+
+    validSections.forEach(section => {
+        const isActive = collectorActiveSection === section;
+        const panelEl = sectionMap[section];
+        const tabEl = tabMap[section];
+        if (panelEl) {
+            panelEl.style.display = isActive ? "block" : "none";
+        }
+        if (tabEl) {
+            tabEl.classList.toggle("active", isActive);
+            tabEl.setAttribute("aria-selected", isActive ? "true" : "false");
+        }
+    });
+
+}
+
+
+function switchCollectorSection(section) {
+
+    const session = requireCollectorSession();
+    if (!session) return;
+
+    collectorActiveSection = ["home", "live", "history"].includes(section) ? section : "home";
+    syncCollectorSectionUi();
+
+    if (collectorActiveSection === "live") {
+        applyCollectorLiveSubViewUi();
+    }
+
+}
+
+
+function applyCollectorLiveSubViewUi() {
+
+    const validViews = ["all", "nearby", "trips"];
+    if (!validViews.includes(collectorLiveSubView)) {
+        collectorLiveSubView = "all";
+    }
+
+    const pillMap = {
+        all: document.getElementById("live-filter-all"),
+        nearby: document.getElementById("live-filter-nearby"),
+        trips: document.getElementById("live-filter-trips")
+    };
+
+    validViews.forEach(view => {
+        const pillEl = pillMap[view];
+        if (pillEl) {
+            pillEl.classList.toggle("active", collectorLiveSubView === view);
+        }
+    });
+
+    const nearbySection = document.getElementById("collector-nearby-section");
+    const tripsSection = document.getElementById("collector-trips-section");
+
+    if (nearbySection) {
+        nearbySection.style.display = collectorLiveSubView === "trips" ? "none" : "block";
+    }
+    if (tripsSection) {
+        tripsSection.style.display = collectorLiveSubView === "nearby" ? "none" : "block";
+    }
+
+}
+
+
+function setCollectorLiveSubView(view) {
+
+    const session = requireCollectorSession();
+    if (!session) return;
+
+    collectorLiveSubView = ["all", "nearby", "trips"].includes(view) ? view : "all";
+    applyCollectorLiveSubViewUi();
+
+}
+
+
+function getEligibleIncomingPopupRequest(requestsInput, collectorId) {
+
+    if (!collectorOnline) return null;
+
+    const currentCollectorId = collectorId || getActiveCollectorId();
+    if (!currentCollectorId) return null;
+
+    const activeBase = collectorBase || loadCollectorBase(currentCollectorId);
+    if (!getValidCoordinates(activeBase)) return null;
+
+    const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
+    const currentLoad = getAcceptedLoad(requests, currentCollectorId);
+    const hasUnweighedActive = hasActiveUnweighedPickup(requests, currentCollectorId);
+
+    const eligible = requests
+        .filter(req => {
+            if (!req || req.status !== "pending" || req.collectorId) return false;
+            if (handledIncomingPopupIds.has(req.id)) return false;
+            if (isRejectedByCollector(req, currentCollectorId)) return false;
+            const radiusCheck = verifyWithinServiceRadius(req, activeBase);
+            if (!radiusCheck.ok) return false;
+            if (isUnweighedRequest(req)) {
+                return !hasUnweighedActive && currentLoad < MAX_CAPACITY_KG;
+            }
+            const reqWeight = getRequestTotalWeight(req);
+            return roundWeight(currentLoad + reqWeight) <= MAX_CAPACITY_KG;
+        })
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+    return eligible[0] || null;
+
+}
+
+
+function syncIncomingRequestPopup(requestsInput, collectorId) {
+
+    const popupEl = document.getElementById("incoming-request-popup");
+    if (!popupEl) return;
+
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "collector" || !authSession.collectorId) {
+        popupEl.style.display = "none";
+        popupEl.innerHTML = "";
+        return;
+    }
+
+    const req = getEligibleIncomingPopupRequest(requestsInput, collectorId || authSession.collectorId);
+    if (!req) {
+        popupEl.style.display = "none";
+        popupEl.innerHTML = "";
+        return;
+    }
+
+    const languageText = getLanguageText();
+    const safeId = escapeHtml(req.id);
+    const items = getRequestItems(req);
+    const totalWeight = getRequestTotalWeight(req);
+    const totalPrice = getRequestTotalPrice(req);
+    const radiusCheck = verifyWithinServiceRadius(req, collectorBase);
+    const distanceText = radiusCheck && Number.isFinite(radiusCheck.distanceKm)
+        ? `${radiusCheck.distanceKm.toFixed(2)} ${languageText.kmAwayLabel}`
+        : "";
+    const materialLabel = items.length === 1
+        ? getMaterialDisplayName(items[0].material, languageText)
+        : languageText.mixedScrapLabel;
+    const titleText = totalWeight > 0
+        ? `${materialLabel} (${totalWeight} ${languageText.kgUnit})`
+        : `${materialLabel} (${languageText.weightPendingPickupLabel || "Weight pending – measured at pickup"})`;
+    const priceSnippet = totalWeight > 0 && totalPrice > 0
+        ? ` • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(totalPrice)}`
+        : "";
+
+    const sampleBadgeHtml = req.isDemoSample
+        ? `<span class="demo-sample-badge">${escapeHtml(languageText.demoSampleBadge || "SAMPLE")}</span>`
+        : "";
+
+    popupEl.innerHTML = `
+        <div class="incoming-popup-top">
+            <div class="incoming-popup-title-row">
+                <span class="incoming-popup-tag">${escapeHtml(languageText.incomingPopupTag || "NEW NEARBY REQUEST")}</span>
+                ${sampleBadgeHtml}
+            </div>
+            ${distanceText ? `<span class="distance-badge">${escapeHtml(distanceText)}</span>` : ""}
+        </div>
+        <div class="incoming-popup-body">
+            <h3>${escapeHtml(titleText)}</h3>
+            <p class="incoming-popup-meta">🔒 ${escapeHtml(languageText.addressHiddenPlaceholder)}${priceSnippet}</p>
+        </div>
+        <div class="incoming-popup-actions">
+            <button type="button" class="action-btn accept-btn" onclick="acceptRequest('${safeId}')">${escapeHtml(languageText.acceptBtn)}</button>
+            <button type="button" class="action-btn reject-btn" onclick="rejectRequest('${safeId}')">${escapeHtml(languageText.rejectBtn)}</button>
+            <button type="button" class="action-btn clear-pool-btn" onclick="goToLiveFromPopup('${safeId}')">${escapeHtml(languageText.incomingPopupViewBtn || "View in Go Online")}</button>
+            <button type="button" class="action-btn clear-pool-btn" onclick="dismissIncomingRequestPopup('${safeId}')">${escapeHtml(languageText.incomingPopupDismissBtn || "Dismiss")}</button>
+        </div>
+    `;
+    popupEl.style.display = "block";
+
+}
+
+
+function dismissIncomingRequestPopup(id) {
+
+    const session = requireCollectorSession();
+    if (!session) return;
+
+    if (id) {
+        handledIncomingPopupIds.add(id);
+    }
+    syncIncomingRequestPopup();
+
+}
+
+
+function goToLiveFromPopup(id) {
+
+    const session = requireCollectorSession();
+    if (!session) return;
+
+    collectorLiveSubView = "nearby";
+    switchCollectorSection("live");
 
 }
 
@@ -4966,7 +6552,6 @@ function createMaterialRowHtml(languageText) {
                 <option value="Iron" data-i18n="iron">${escapeHtml(languageText.iron)}</option>
                 <option value="Metal" data-i18n="otherMetal">${escapeHtml(languageText.otherMetal)}</option>
             </select>
-            <input type="number" class="weight-input" step="any" inputmode="decimal" placeholder="${escapeHtml(languageText.weightPlaceholder)}" data-i18n-placeholder="weightPlaceholder" aria-label="${escapeHtml(languageText.weightAria)}" data-i18n-aria-label="weightAria">
             <span class="row-estimate">—</span>
             <button type="button" class="remove-row-btn" onclick="removeMaterialRow(this)" title="${escapeHtml(languageText.removeMaterialTitle)}" data-i18n-title="removeMaterialTitle">✕</button>
         </div>
@@ -5039,53 +6624,43 @@ function collectRowEntries() {
 
     const rows = Array.from(document.querySelectorAll("#material-rows .material-row"));
     const mergedMap = new Map();
+    const languageText = getLanguageText();
     let hasIncompleteRow = rows.length === 0;
 
     rows.forEach(row => {
         const select = row.querySelector(".material-select");
-        const weightInput = row.querySelector(".weight-input");
         const estimateBadge = row.querySelector(".row-estimate");
 
         const material = select ? select.value : "";
-        const rawWeight = weightInput ? weightInput.value.trim() : "";
-        const hasBadInput = Boolean(weightInput && weightInput.validity && weightInput.validity.badInput);
-        const weight = rawWeight === "" || hasBadInput ? NaN : Number(rawWeight);
         const unitPrice = SCRAP_PRICES[material];
 
-        if (!material || !unitPrice || !Number.isFinite(weight) || weight <= 0) {
+        if (!material || !unitPrice) {
             hasIncompleteRow = true;
             if (estimateBadge) estimateBadge.textContent = "—";
             return;
         }
 
-        const cleanWeight = roundWeight(weight);
-        const rowEstimate = round2(cleanWeight * unitPrice);
+        if (estimateBadge) {
+            estimateBadge.textContent = `₹${unitPrice}/${languageText.kgUnit}`;
+        }
 
-        if (estimateBadge) estimateBadge.textContent = `₹${rowEstimate}`;
-
-        if (mergedMap.has(material)) {
-            const existing = mergedMap.get(material);
-            existing.weight = roundWeight(existing.weight + cleanWeight);
-            existing.estimatedPrice = round2(existing.estimatedPrice + rowEstimate);
-        } else {
+        if (!mergedMap.has(material)) {
             mergedMap.set(material, {
                 material,
-                weight: cleanWeight,
+                weight: 0,
                 unitPrice,
-                estimatedPrice: rowEstimate
+                estimatedPrice: 0
             });
         }
     });
 
     const mergedItems = Array.from(mergedMap.values());
-    const totalWeight = roundWeight(mergedItems.reduce((sum, item) => sum + item.weight, 0));
-    const totalEstimatedPrice = round2(mergedItems.reduce((sum, item) => sum + item.estimatedPrice, 0));
 
     return {
         hasIncompleteRow,
         mergedItems,
-        totalWeight,
-        totalEstimatedPrice
+        totalWeight: 0,
+        totalEstimatedPrice: 0
     };
 
 }
@@ -5100,23 +6675,46 @@ function updatePayoutPreview() {
     if (!amountEl || !breakdownEl) return;
 
     const languageText = getLanguageText();
-    const { mergedItems, totalWeight, totalEstimatedPrice } = collectRowEntries();
+    const { mergedItems } = collectRowEntries();
+
+    amountEl.textContent = languageText.weighedAtPickupBadge || "Weighed at Pickup";
 
     if (mergedItems.length === 0) {
-        amountEl.textContent = "—";
-        breakdownEl.textContent = languageText.payoutPrompt;
+        breakdownEl.textContent = languageText.weighingNoticePrompt;
         if (capacityNoteEl) capacityNoteEl.textContent = "";
         return;
     }
 
-    amountEl.textContent = `₹${totalEstimatedPrice}`;
     const itemSummaries = mergedItems.map(
-        item => `${getMaterialDisplayName(item.material, languageText)}: ${item.weight} ${languageText.kgUnit} (₹${item.estimatedPrice})`
+        item => `${getMaterialDisplayName(item.material, languageText)} (₹${item.unitPrice}/${languageText.kgUnit})`
     );
-    breakdownEl.textContent = `${itemSummaries.join(" + ")} • ${languageText.totalWeightLabel}: ${totalWeight} ${languageText.kgUnit}`;
+    breakdownEl.textContent = `${itemSummaries.join(" • ")} — ${languageText.weightPendingPickupLabel}`;
 
     if (capacityNoteEl) {
-        capacityNoteEl.textContent = totalWeight > MAX_CAPACITY_KG ? languageText.payoutCapacityNote : "";
+        capacityNoteEl.textContent = "";
+    }
+
+}
+
+
+function syncCustomerAddressFieldsLock() {
+
+    const hasCoords = Boolean(getValidCoordinates(pendingCustomerCoords));
+    const locationInput = document.getElementById("location");
+    const landmarkInput = document.getElementById("landmark");
+    const confirmCheckbox = document.getElementById("customer-address-confirm");
+    const lockNote = document.getElementById("customer-address-lock-note");
+    const languageText = getLanguageText();
+
+    if (locationInput) locationInput.disabled = !hasCoords;
+    if (landmarkInput) landmarkInput.disabled = !hasCoords;
+    if (confirmCheckbox) confirmCheckbox.disabled = !hasCoords;
+
+    if (lockNote) {
+        lockNote.classList.toggle("unlocked", hasCoords);
+        lockNote.textContent = hasCoords
+            ? (languageText.addressUnlockedHint || "GPS location captured — you can now enter your pickup address and landmark.")
+            : (languageText.addressLockedHint || "Capture your current GPS location above first to unlock address and landmark fields.");
     }
 
 }
@@ -5177,19 +6775,31 @@ function formatRequestMessageText(state, totalWeight, estimatedPrice, distanceKm
         distance: distanceKm || ""
     };
 
+    const hasWeight = Number(totalWeight) > 0;
+    const hasPrice = Number(estimatedPrice) > 0;
+
     if (state === "success") {
-        return estimatedPrice
-            ? `${languageText.success} (${totalWeight ? totalWeight + " " + languageText.kgUnit + " • " : ""}${languageText.estPrefix} ₹${estimatedPrice} — ${languageText.estimateSubjectNote})`
-            : languageText.success;
+        return hasWeight && hasPrice
+            ? `${languageText.success} (${totalWeight} ${languageText.kgUnit} • ${languageText.estPrefix} ₹${estimatedPrice} — ${languageText.estimateSubjectNote})`
+            : (languageText.successUnweighed || languageText.success);
     }
     if (state === "unmatchedNoBase") {
-        return formatTemplate(languageText.unmatchedSavedNoBase, vars);
+        return formatTemplate(
+            hasWeight ? languageText.unmatchedSavedNoBase : languageText.unmatchedSavedNoBaseUnweighed,
+            vars
+        );
     }
     if (state === "unmatchedNoOnline") {
-        return formatTemplate(languageText.unmatchedSavedNoOnline, vars);
+        return formatTemplate(
+            hasWeight ? languageText.unmatchedSavedNoOnline : languageText.unmatchedSavedNoOnlineUnweighed,
+            vars
+        );
     }
     if (state === "unmatchedNoEligible") {
-        return formatTemplate(languageText.unmatchedSavedNoEligible, vars);
+        return formatTemplate(
+            hasWeight ? languageText.unmatchedSavedNoEligible : languageText.unmatchedSavedNoEligibleUnweighed,
+            vars
+        );
     }
     if (state === "error") {
         return languageText.error;
@@ -5238,7 +6848,8 @@ function syncGpsOrBaseStatusLanguage(el, languageText) {
         unavailable: languageText.gpsUnavailable,
         unsupported: languageText.gpsUnsupported,
         saved: languageText.baseSavedMessage,
-        invalid: languageText.baseInvalidMessage
+        invalid: languageText.baseInvalidMessage,
+        invalidGps: languageText.baseGpsRequiredMessage
     };
 
     if (map[el.dataset.state]) {
@@ -5251,7 +6862,15 @@ function syncGpsOrBaseStatusLanguage(el, languageText) {
 function changeLanguage() {
 
     const languageSelect = document.getElementById("language");
-    const selectedLanguage = languageSelect ? languageSelect.value : "en";
+    const selectValue = languageSelect ? languageSelect.value : "";
+    const selectedLanguage = (selectValue && Object.prototype.hasOwnProperty.call(translations, selectValue))
+        ? selectValue
+        : (getSavedLanguagePreference() || DEFAULT_LANGUAGE);
+
+    if (languageSelect && languageSelect.value !== selectedLanguage) {
+        languageSelect.value = selectedLanguage;
+    }
+
     const languageText = getLanguageText();
 
     document.documentElement.lang = selectedLanguage;
@@ -5307,6 +6926,7 @@ function changeLanguage() {
     syncAuthLanguage();
 
     updatePayoutPreview();
+    syncCustomerAddressFieldsLock();
     refreshAllDashboards();
     syncCompleteModalLabels();
 
@@ -5416,8 +7036,21 @@ function captureCustomerGps() {
 
     if (!requireCustomerSession()) return;
 
+    const retryBtn = document.getElementById("customer-gps-retry-btn");
+    if (retryBtn) retryBtn.style.display = "none";
+
     captureBrowserGps("customer-gps-status", coords => {
         pendingCustomerCoords = coords;
+        syncCustomerAddressFieldsLock();
+        if (retryBtn) {
+            retryBtn.style.display = coords ? "none" : "inline-flex";
+        }
+        if (coords) {
+            const locationInput = document.getElementById("location");
+            if (locationInput && !locationInput.value.trim()) {
+                locationInput.focus();
+            }
+        }
     });
 
 }
@@ -5455,7 +7088,7 @@ function submitRequest() {
     const languageText = getLanguageText();
     const { hasIncompleteRow, mergedItems, totalWeight, totalEstimatedPrice } = collectRowEntries();
 
-    if (hasIncompleteRow || mergedItems.length === 0 || !location || !landmark) {
+    if (hasIncompleteRow || mergedItems.length === 0) {
 
         message.style.color = "#B23A32";
         message.dataset.state = "error";
@@ -5475,6 +7108,18 @@ function submitRequest() {
         delete message.dataset.lastTotalWeight;
         delete message.dataset.distanceKm;
         message.textContent = languageText.invalidCoordsError;
+
+        return;
+    }
+
+    if (!location || !landmark) {
+
+        message.style.color = "#B23A32";
+        message.dataset.state = "error";
+        delete message.dataset.lastEstimatedPrice;
+        delete message.dataset.lastTotalWeight;
+        delete message.dataset.distanceKm;
+        message.textContent = languageText.error;
 
         return;
     }
@@ -5527,8 +7172,9 @@ function submitRequest() {
         id: "req_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
         customerPhone: session.phone,
         items: mergedItems,
-        totalWeight,
-        totalEstimatedPrice,
+        weightPendingAtPickup: true,
+        totalWeight: 0,
+        totalEstimatedPrice: 0,
         location,
         landmark,
         lat: coords.lat,
@@ -5557,6 +7203,11 @@ function submitRequest() {
         gpsStatusEl.textContent = "";
         delete gpsStatusEl.dataset.state;
     }
+    const retryBtn = document.getElementById("customer-gps-retry-btn");
+    if (retryBtn) {
+        retryBtn.style.display = "none";
+    }
+    syncCustomerAddressFieldsLock();
 
     const unmatchedStateMap = {
         noSavedCollectorBase: "unmatchedNoBase",
@@ -5595,20 +7246,26 @@ function syncCollectorBaseUi() {
     const savedSummary = document.getElementById("collector-base-summary");
     const baseForm = document.getElementById("collector-base-form");
     const cancelBtn = document.getElementById("cancel-base-edit-btn");
+    const liveBaseChip = document.getElementById("collector-live-base-chip");
     const languageText = getLanguageText();
 
-    const validBase = getValidCoordinates(collectorBase) && collectorBase && collectorBase.label
-        ? collectorBase
-        : null;
+    const validBase = getValidCoordinates(collectorBase) ? collectorBase : null;
+    const baseLabelText = validBase ? getCollectorBaseDisplayLabel(validBase, languageText) : "";
 
     if (baseDisplay) {
-        baseDisplay.textContent = validBase ? validBase.label : languageText.baseNotSetShort;
+        baseDisplay.textContent = validBase ? baseLabelText : languageText.baseNotSetShort;
+    }
+
+    if (liveBaseChip) {
+        liveBaseChip.textContent = validBase
+            ? `📍 ${baseLabelText}`
+            : `📍 ${languageText.baseNotSetShort}`;
     }
 
     if (validBase && !isEditingCollectorBase) {
         if (savedView) savedView.style.display = "flex";
         if (savedSummary) {
-            savedSummary.textContent = `📍 ${validBase.label}`;
+            savedSummary.textContent = `📍 ${baseLabelText}`;
         }
         if (baseForm) baseForm.style.display = "none";
     } else {
@@ -5632,11 +7289,11 @@ function saveCollectorBaseLocation() {
     const label = String(labelInput ? labelInput.value : "").trim();
     const coords = getValidCoordinates(pendingCollectorCoords);
 
-    if (!label || !coords) {
+    if (!coords) {
         if (statusEl) {
             statusEl.style.color = "#B23A32";
-            statusEl.dataset.state = "invalid";
-            statusEl.textContent = languageText.baseInvalidMessage;
+            statusEl.dataset.state = "invalidGps";
+            statusEl.textContent = languageText.baseGpsRequiredMessage || languageText.baseInvalidMessage;
         }
         return;
     }
@@ -5786,19 +7443,38 @@ function renderPooledTripBar(requests) {
     const batchWeight = roundWeight(
         selectedRequests.reduce((sum, req) => sum + getRequestTotalWeight(req), 0)
     );
+    const selectedUnweighedCount = selectedRequests.filter(isUnweighedRequest).length;
+    const hasUnweighedConflict =
+        selectedUnweighedCount > 1 ||
+        (selectedUnweighedCount >= 1 && hasActiveUnweighedPickup(requests, currentCollectorId));
     const currentLoad = getAcceptedLoad(requests, currentCollectorId);
     const projectedLoad = roundWeight(currentLoad + batchWeight);
-    const capacityOk = projectedLoad <= MAX_CAPACITY_KG;
+    const capacityOk = selectedUnweighedCount >= 1
+        ? !hasUnweighedConflict && projectedLoad < MAX_CAPACITY_KG
+        : projectedLoad <= MAX_CAPACITY_KG;
 
-    summaryEl.textContent = `${selectedRequests.length} ${languageText.selectedCountLabel} • ${batchWeight} ${languageText.kgUnit} (${languageText.projectedLoadLabel}: ${projectedLoad} / ${MAX_CAPACITY_KG} ${languageText.kgUnit})`;
+    if (selectedUnweighedCount > 0 && batchWeight === 0) {
+        summaryEl.textContent = `${selectedRequests.length} ${languageText.selectedCountLabel} • ${languageText.weightPendingPickupLabel} (${languageText.activeLoadLabel}: ${currentLoad} / ${MAX_CAPACITY_KG} ${languageText.kgUnit})`;
+    } else {
+        summaryEl.textContent = `${selectedRequests.length} ${languageText.selectedCountLabel} • ${batchWeight} ${languageText.kgUnit} (${languageText.projectedLoadLabel}: ${projectedLoad} / ${MAX_CAPACITY_KG} ${languageText.kgUnit})`;
+    }
 
-    if (!capacityOk) {
+    if (hasUnweighedConflict) {
         statusEl.style.color = "#B23A32";
-        statusEl.textContent = formatTemplate(languageText.projectedCapacityError, {
-            projected: projectedLoad,
-            max: MAX_CAPACITY_KG,
-            kgUnit: languageText.kgUnit
-        });
+        statusEl.textContent = languageText.pooledUnweighedLimitError;
+    } else if (!capacityOk) {
+        statusEl.style.color = "#B23A32";
+        statusEl.textContent = projectedLoad >= MAX_CAPACITY_KG && selectedUnweighedCount >= 1
+            ? formatTemplate(languageText.feedbackCapacityFullUnweighed, {
+                currentLoad: projectedLoad,
+                max: MAX_CAPACITY_KG,
+                kgUnit: languageText.kgUnit
+            })
+            : formatTemplate(languageText.projectedCapacityError, {
+                projected: projectedLoad,
+                max: MAX_CAPACITY_KG,
+                kgUnit: languageText.kgUnit
+            });
     } else {
         statusEl.style.color = "";
         statusEl.textContent = languageText.pooledBatchNote;
@@ -5813,23 +7489,63 @@ function renderPooledTripBar(requests) {
 // RENDER REQUEST LISTS
 // =====================================
 
+function getRequestDisplayLocation(req, languageText) {
+
+    if (req && req.demoLocationKey && languageText && languageText[req.demoLocationKey]) {
+        return languageText[req.demoLocationKey];
+    }
+    return req ? req.location : "";
+
+}
+
+
+function getRequestDisplayLandmark(req, languageText) {
+
+    if (req && req.demoLandmarkKey && languageText && languageText[req.demoLandmarkKey]) {
+        return languageText[req.demoLandmarkKey];
+    }
+    return req ? req.landmark : "";
+
+}
+
+
+function getRequestSampleBadgeHtml(req, languageText) {
+
+    if (!req || !req.isDemoSample) return "";
+    const label = (languageText && languageText.demoSampleBadge) || "SAMPLE";
+    return `<span class="demo-sample-badge">${escapeHtml(label)}</span>`;
+
+}
+
+
 function renderRequestCardHtml(req, actionsHtml, options) {
 
     const opts = options || {};
     const languageText = getLanguageText();
     const isVerifiedCompleted = isVerifiedCompletedPickup(req);
+    const isUnweighed = isUnweighedRequest(req);
     const items = getRequestItems(req);
     const totalWeight = getRequestTotalWeight(req);
     const totalPrice = getRequestTotalPrice(req);
+    const displayWeight = isVerifiedCompleted && totalWeight <= 0
+        ? getRequestActualWeight(req)
+        : totalWeight;
 
-    const titleText = items.length === 1
-        ? `${getMaterialDisplayName(items[0].material, languageText)} (${totalWeight} ${languageText.kgUnit})`
-        : `${languageText.mixedScrapLabel} (${totalWeight} ${languageText.kgUnit})`;
+    const titleText = isUnweighed
+        ? (items.length === 1
+            ? `${getMaterialDisplayName(items[0].material, languageText)} (${languageText.weightPendingPickupLabel})`
+            : `${languageText.mixedScrapLabel} (${languageText.weightPendingPickupLabel})`)
+        : (items.length === 1
+            ? `${getMaterialDisplayName(items[0].material, languageText)} (${displayWeight} ${languageText.kgUnit})`
+            : `${languageText.mixedScrapLabel} (${displayWeight} ${languageText.kgUnit})`);
 
     const breakdownHtml = items.length > 1
-        ? `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.estimatedPrice)})`).join(" • ")}</p>`
+        ? (isUnweighed
+            ? `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))} (₹${escapeHtml(item.unitPrice)}/${escapeHtml(languageText.kgUnit)})`).join(" • ")}</p>`
+            : `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.estimatedPrice)})`).join(" • ")}</p>`)
         : "";
 
+    const sampleBadgeHtml = getRequestSampleBadgeHtml(req, languageText);
     const tripBadgeHtml = opts.tripBadge
         ? `<span class="trip-status-badge trip-status-planned">🚚 ${escapeHtml(opts.tripBadge)}</span>`
         : "";
@@ -5853,10 +7569,14 @@ function renderRequestCardHtml(req, actionsHtml, options) {
     }
 
     const suffix = opts.priceSuffix ? ` (${escapeHtml(opts.priceSuffix)})` : "";
-    const priceText = totalPrice ? ` • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(totalPrice)}${suffix}` : "";
+    const priceText = !isUnweighed && totalPrice > 0
+        ? ` • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(totalPrice)}${suffix}`
+        : "";
+    const displayLocation = getRequestDisplayLocation(req, languageText);
+    const displayLandmark = getRequestDisplayLandmark(req, languageText);
     const metaHtml = opts.hideAddress
         ? `<p class="request-item-meta request-address-hidden">🔒 ${escapeHtml(languageText.addressHiddenPlaceholder)}${priceText}</p>`
-        : `<p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)}${priceText}</p>`;
+        : `<p class="request-item-meta">📍 ${escapeHtml(displayLocation)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(displayLandmark)}${priceText}</p>`;
     const etaHtml = opts.etaNote
         ? `<p class="eta-note">🕒 ${escapeHtml(opts.etaNote)}</p>`
         : "";
@@ -5869,6 +7589,7 @@ function renderRequestCardHtml(req, actionsHtml, options) {
             <div class="request-item-info">
                 <div class="request-item-header">
                     <h4>${escapeHtml(titleText)}</h4>
+                    ${sampleBadgeHtml}
                     <span class="status-badge status-${escapeHtml(req.status)}">${escapeHtml(formatStatusLabel(req.status))}</span>
                     ${paymentBadgeHtml}
                     ${tripBadgeHtml}
@@ -6034,19 +7755,34 @@ function renderCollectorTrips(requests) {
             stops.reduce((sum, stop) => (stop.status === "accepted" ? sum + getRequestTotalWeight(stop) : sum), 0)
         );
         const totalWeight = roundWeight(
-            stops.reduce((sum, stop) => sum + getRequestTotalWeight(stop), 0)
+            stops.reduce((sum, stop) => {
+                const w = stop.status === "completed" && isVerifiedCompletedPickup(stop)
+                    ? (getRequestTotalWeight(stop) > 0 ? getRequestTotalWeight(stop) : getRequestActualWeight(stop))
+                    : getRequestTotalWeight(stop);
+                return sum + w;
+            }, 0)
         );
+        const hasPendingUnweighedStop = stops.some(stop => stop.status === "accepted" && isUnweighedRequest(stop));
 
         const stopsHtml = stops.map((stop, index) => {
             const safeId = escapeHtml(stop.id);
             const items = getRequestItems(stop);
-            const weight = getRequestTotalWeight(stop);
-            const titleText = items.length === 1
-                ? `${getMaterialDisplayName(items[0].material, languageText)} (${weight} ${languageText.kgUnit})`
-                : `${languageText.mixedScrapLabel} (${weight} ${languageText.kgUnit})`;
+            const isStopVerified = isVerifiedCompletedPickup(stop);
+            const isStopUnweighed = isUnweighedRequest(stop);
+            const rawWeight = getRequestTotalWeight(stop);
+            const displayWeight = isStopVerified && rawWeight <= 0 ? getRequestActualWeight(stop) : rawWeight;
+            const titleText = isStopUnweighed
+                ? (items.length === 1
+                    ? `${getMaterialDisplayName(items[0].material, languageText)} (${languageText.weightPendingPickupLabel})`
+                    : `${languageText.mixedScrapLabel} (${languageText.weightPendingPickupLabel})`)
+                : (items.length === 1
+                    ? `${getMaterialDisplayName(items[0].material, languageText)} (${displayWeight} ${languageText.kgUnit})`
+                    : `${languageText.mixedScrapLabel} (${displayWeight} ${languageText.kgUnit})`);
 
             const breakdownHtml = items.length > 1
-                ? `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.estimatedPrice)})`).join(" • ")}</p>`
+                ? (isStopUnweighed
+                    ? `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))} (₹${escapeHtml(item.unitPrice)}/${escapeHtml(languageText.kgUnit)})`).join(" • ")}</p>`
+                    : `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.estimatedPrice)})`).join(" • ")}</p>`)
                 : "";
 
             const started = isPickupStarted(stop);
@@ -6097,6 +7833,10 @@ function renderCollectorTrips(requests) {
             `;
         }).join("");
 
+        const tripMetaText = hasPendingUnweighedStop && activeWeight === 0 && totalWeight === 0
+            ? `${stops.length} ${languageText.stopsUnit} • ${languageText.weightPendingPickupLabel}`
+            : `${stops.length} ${languageText.stopsUnit} • ${languageText.activeLoadLabel}: ${activeWeight} ${languageText.kgUnit}${hasPendingUnweighedStop ? ` (${languageText.unweighedActiveLoadNote})` : ""} (${languageText.totalLabel}: ${totalWeight} ${languageText.kgUnit})`;
+
         return `
             <div class="trip-card">
                 <div class="trip-card-header">
@@ -6104,7 +7844,7 @@ function renderCollectorTrips(requests) {
                         <h4>🚚 ${escapeHtml(formatTripLabel(trip, languageText))}</h4>
                         <span class="trip-status-badge trip-status-${escapeHtml(trip.status || "planned")}">${escapeHtml(formatTripStatusLabel(trip.status))}</span>
                     </div>
-                    <span class="trip-card-meta">${stops.length} ${escapeHtml(languageText.stopsUnit)} • ${escapeHtml(languageText.activeLoadLabel)}: ${activeWeight} ${escapeHtml(languageText.kgUnit)} (${escapeHtml(languageText.totalLabel)}: ${totalWeight} ${escapeHtml(languageText.kgUnit)})</span>
+                    <span class="trip-card-meta">${escapeHtml(tripMetaText)}</span>
                 </div>
                 <div class="trip-stops-list">${stopsHtml}</div>
             </div>
@@ -6121,10 +7861,15 @@ function renderCollectorRequests() {
     const container = document.getElementById("collector-requests");
     const countEl = document.getElementById("request-count");
     const capacityEl = document.getElementById("capacity-status");
+    const liveBadgeEl = document.getElementById("collector-live-badge");
+    const liveLoadChip = document.getElementById("collector-live-load-chip");
 
     const authSession = readTabAuthSession();
     if (!authSession || authSession.role !== "collector" || !authSession.collectorId) {
         if (container) container.innerHTML = "";
+        if (liveBadgeEl) liveBadgeEl.textContent = "";
+        if (liveLoadChip) liveLoadChip.textContent = "";
+        syncIncomingRequestPopup([]);
         return;
     }
 
@@ -6138,19 +7883,30 @@ function renderCollectorRequests() {
 
     // Capacity is computed per collector across their active accepted requests (trips + standalone)
     const acceptedLoad = getAcceptedLoad(requests, currentCollectorId);
+    const unweighedActive = hasActiveUnweighedPickup(requests, currentCollectorId);
+    const unweighedSuffix = unweighedActive && languageText.unweighedActiveLoadNote
+        ? ` (${languageText.unweighedActiveLoadNote})`
+        : "";
     if (capacityEl) {
-        capacityEl.textContent = `${acceptedLoad} ${languageText.kgUnit} / ${MAX_CAPACITY_KG} ${languageText.kgUnit} ${languageText.loadedCountLabel}`;
+        capacityEl.textContent = `${acceptedLoad} ${languageText.kgUnit} / ${MAX_CAPACITY_KG} ${languageText.kgUnit} ${languageText.loadedCountLabel}${unweighedSuffix}`;
         capacityEl.style.color = acceptedLoad >= MAX_CAPACITY_KG ? "#B23A32" : "";
+    }
+    if (liveLoadChip) {
+        liveLoadChip.textContent = `⚖️ ${acceptedLoad} ${languageText.kgUnit} / ${MAX_CAPACITY_KG} ${languageText.kgUnit}${unweighedSuffix}`;
     }
 
     renderCollectorTrips(requests);
 
-    const hasSavedBase = Boolean(getValidCoordinates(collectorBase) && collectorBase && collectorBase.label);
+    const hasSavedBase = Boolean(getValidCoordinates(collectorBase));
     if (!hasSavedBase) {
         if (countEl) {
             countEl.textContent = `0 ${languageText.availableCountLabel}`;
         }
+        if (liveBadgeEl) {
+            liveBadgeEl.textContent = "";
+        }
         renderPooledTripBar(requests);
+        syncIncomingRequestPopup(requests, currentCollectorId);
         if (container) {
             container.innerHTML = `
                 <div class="empty-requests">
@@ -6164,9 +7920,10 @@ function renderCollectorRequests() {
     }
 
     const statusOrder = { pending: 0, accepted: 1 };
+    const hideDemoPendingOffline = isDemoModeActive() && !collectorOnline;
     const collectorEntries = requests
         .filter(req => {
-            if (req.status === "pending" && !req.collectorId && !isRejectedByCollector(req, currentCollectorId)) {
+            if (!hideDemoPendingOffline && req.status === "pending" && !req.collectorId && !isRejectedByCollector(req, currentCollectorId)) {
                 return true;
             }
             if (req.status === "accepted" && !req.tripId && isExplicitlyAssignedToCollector(req, currentCollectorId)) {
@@ -6188,12 +7945,26 @@ function renderCollectorRequests() {
     if (countEl) {
         countEl.textContent = `${matchingPendingCount} ${languageText.availableCountLabel}`;
     }
+    if (liveBadgeEl) {
+        liveBadgeEl.textContent = matchingPendingCount > 0 ? String(matchingPendingCount) : "";
+    }
 
     renderPooledTripBar(requests);
+    syncIncomingRequestPopup(requests, currentCollectorId);
 
     if (!container) return;
 
     if (collectorEntries.length === 0) {
+        if (hideDemoPendingOffline) {
+            container.innerHTML = `
+                <div class="empty-requests">
+                    <span>📡</span>
+                    <h3>${escapeHtml(languageText.collectorOfflineBtn)}</h3>
+                    <p>${escapeHtml(languageText.demoGoOnlinePrompt)}</p>
+                </div>
+            `;
+            return;
+        }
         container.innerHTML = `
             <div class="empty-requests">
                 <span>📭</span>
@@ -6272,11 +8043,13 @@ function renderCollectorEarnings(requestsInput) {
 function renderCollectorHistory(requestsInput) {
 
     const container = document.getElementById("collector-history");
+    const historyBadgeEl = document.getElementById("collector-history-badge");
     if (!container) return;
 
     const authSession = readTabAuthSession();
     if (!authSession || authSession.role !== "collector" || !authSession.collectorId) {
         container.innerHTML = "";
+        if (historyBadgeEl) historyBadgeEl.textContent = "";
         return;
     }
 
@@ -6286,8 +8059,14 @@ function renderCollectorHistory(requestsInput) {
     const filterEl = document.getElementById("history-payment-filter");
     const filterValue = filterEl ? filterEl.value : "all";
 
-    const completedList = requests
-        .filter(req => req.status === "completed" && isExplicitlyAssignedToCollector(req, currentCollectorId))
+    const allCollectorCompleted = requests
+        .filter(req => req.status === "completed" && isExplicitlyAssignedToCollector(req, currentCollectorId));
+
+    if (historyBadgeEl) {
+        historyBadgeEl.textContent = allCollectorCompleted.length > 0 ? String(allCollectorCompleted.length) : "";
+    }
+
+    const completedList = allCollectorCompleted
         .filter(req => {
             const verified = isVerifiedCompletedPickup(req);
             if (filterValue === "paid") return verified && getRequestPaymentStatus(req) === "paid";
@@ -6361,15 +8140,22 @@ function renderCollectorHistory(requestsInput) {
         const markPaidHtml = paymentStatus === "pending"
             ? `<div class="request-item-actions"><button type="button" class="action-btn mark-paid-btn" onclick="markRequestPaid('${safeId}')">${escapeHtml(languageText.markPaidBtn)}</button></div>`
             : "";
+        const estWeightSuffix = estWeight > 0
+            ? ` (${escapeHtml(languageText.estimatedWeightShortLabel)}: ${escapeHtml(estWeight)} ${escapeHtml(languageText.kgUnit)})`
+            : "";
+        const sampleBadgeHtml = getRequestSampleBadgeHtml(req, languageText);
+        const displayLocation = getRequestDisplayLocation(req, languageText);
+        const displayLandmark = getRequestDisplayLandmark(req, languageText);
         const verifiedMetaHtml = showHistoryAddress
-            ? `<p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)} (${escapeHtml(languageText.estimatedWeightShortLabel)}: ${escapeHtml(estWeight)} ${escapeHtml(languageText.kgUnit)})</p>`
-            : `<p class="request-item-meta request-address-hidden">🔒 ${escapeHtml(languageText.addressHiddenPlaceholder)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)} (${escapeHtml(languageText.estimatedWeightShortLabel)}: ${escapeHtml(estWeight)} ${escapeHtml(languageText.kgUnit)})</p>`;
+            ? `<p class="request-item-meta">📍 ${escapeHtml(displayLocation)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(displayLandmark)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)}${estWeightSuffix}</p>`
+            : `<p class="request-item-meta request-address-hidden">🔒 ${escapeHtml(languageText.addressHiddenPlaceholder)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)}${estWeightSuffix}</p>`;
 
         return `
             <div class="request-item">
                 <div class="request-item-info">
                     <div class="request-item-header">
                         <h4>${escapeHtml(titleText)}</h4>
+                        ${sampleBadgeHtml}
                         <span class="status-badge status-completed">${escapeHtml(formatStatusLabel("completed"))}</span>
                         <span class="payment-badge payment-${escapeHtml(paymentStatus)}">${escapeHtml(paymentBadgeText)}</span>
                     </div>
@@ -6391,8 +8177,14 @@ function refreshAllDashboards() {
 
     const authSession = readTabAuthSession();
     syncSessionBadges();
+    syncDemoModeUi();
 
     if (authSession && authSession.role === "customer") {
+        const popupEl = document.getElementById("incoming-request-popup");
+        if (popupEl) {
+            popupEl.style.display = "none";
+            popupEl.innerHTML = "";
+        }
         syncMaterialRowButtons();
         updatePayoutPreview();
         renderCustomerRequests();
@@ -6400,6 +8192,8 @@ function refreshAllDashboards() {
     }
 
     if (authSession && authSession.role === "collector") {
+        syncCollectorSectionUi();
+        applyCollectorLiveSubViewUi();
         syncAvailabilityButton();
         syncCollectorBaseUi();
         renderCollectorRequests();
@@ -6416,6 +8210,19 @@ function refreshAllDashboards() {
     if (collectorTripsEl) collectorTripsEl.innerHTML = "";
     const collectorHistoryEl = document.getElementById("collector-history");
     if (collectorHistoryEl) collectorHistoryEl.innerHTML = "";
+    const liveBadgeEl = document.getElementById("collector-live-badge");
+    if (liveBadgeEl) liveBadgeEl.textContent = "";
+    const historyBadgeEl = document.getElementById("collector-history-badge");
+    if (historyBadgeEl) historyBadgeEl.textContent = "";
+    const liveBaseChip = document.getElementById("collector-live-base-chip");
+    if (liveBaseChip) liveBaseChip.textContent = "";
+    const liveLoadChip = document.getElementById("collector-live-load-chip");
+    if (liveLoadChip) liveLoadChip.textContent = "";
+    const popupEl = document.getElementById("incoming-request-popup");
+    if (popupEl) {
+        popupEl.style.display = "none";
+        popupEl.innerHTML = "";
+    }
 
 }
 
@@ -6483,11 +8290,25 @@ function acceptRequest(id) {
         return;
     }
 
+    const targetIsUnweighed = isUnweighedRequest(target);
     const reqWeight = getRequestTotalWeight(target);
     const currentLoad = getAcceptedLoad(requests, currentCollectorId);
     const nextLoad = roundWeight(currentLoad + reqWeight);
 
-    if (nextLoad > MAX_CAPACITY_KG) {
+    if (targetIsUnweighed) {
+        if (hasActiveUnweighedPickup(requests, currentCollectorId)) {
+            setCollectorFeedbackState("feedbackActiveUnweighedLimit", null, true);
+            return;
+        }
+        if (currentLoad >= MAX_CAPACITY_KG) {
+            setCollectorFeedbackState(
+                "feedbackCapacityFullUnweighed",
+                { currentLoad, max: MAX_CAPACITY_KG },
+                true
+            );
+            return;
+        }
+    } else if (nextLoad > MAX_CAPACITY_KG) {
         setCollectorFeedbackState(
             "feedbackCapacityExceededSingle",
             { reqWeight, max: MAX_CAPACITY_KG, currentLoad },
@@ -6502,12 +8323,17 @@ function acceptRequest(id) {
     target.tripId = null;
     target.tripOrder = null;
     selectedPoolIds.delete(id);
+    handledIncomingPopupIds.add(id);
     saveRequests(requests);
-    setCollectorFeedbackState(
-        "feedbackAcceptedSingle",
-        { nextLoad, max: MAX_CAPACITY_KG },
-        false
-    );
+    if (targetIsUnweighed) {
+        setCollectorFeedbackState("feedbackAcceptedUnweighed", null, false);
+    } else {
+        setCollectorFeedbackState(
+            "feedbackAcceptedSingle",
+            { nextLoad, max: MAX_CAPACITY_KG },
+            false
+        );
+    }
     refreshAllDashboards();
 
 }
@@ -6566,9 +8392,24 @@ function acceptPooledRequests() {
         targets.push(req);
     }
 
+    const unweighedTargetsCount = targets.filter(isUnweighedRequest).length;
+    if (unweighedTargetsCount > 1 || (unweighedTargetsCount >= 1 && hasActiveUnweighedPickup(requests, currentCollectorId))) {
+        setCollectorFeedbackState("pooledUnweighedLimitError", null, true);
+        return;
+    }
+
     const batchWeight = roundWeight(targets.reduce((sum, req) => sum + getRequestTotalWeight(req), 0));
     const currentLoad = getAcceptedLoad(requests, currentCollectorId);
     const nextLoad = roundWeight(currentLoad + batchWeight);
+
+    if (unweighedTargetsCount >= 1 && nextLoad >= MAX_CAPACITY_KG) {
+        setCollectorFeedbackState(
+            "feedbackCapacityFullUnweighed",
+            { currentLoad: nextLoad, max: MAX_CAPACITY_KG },
+            true
+        );
+        return;
+    }
 
     if (nextLoad > MAX_CAPACITY_KG) {
         setCollectorFeedbackState(
@@ -6601,23 +8442,28 @@ function acceptPooledRequests() {
         req.pickupStarted = false;
         req.tripId = newTrip.id;
         req.tripOrder = index + 1;
+        handledIncomingPopupIds.add(req.id);
     });
 
     trips.push(newTrip);
     saveTrips(trips);
     saveRequests(requests);
     selectedPoolIds.clear();
-    setCollectorFeedbackState(
-        "feedbackTripCreated",
-        {
-            tripNumber: nextTripNumber,
-            count: targets.length,
-            batchWeight,
-            nextLoad,
-            max: MAX_CAPACITY_KG
-        },
-        false
-    );
+    if (unweighedTargetsCount >= 1 && batchWeight === 0) {
+        setCollectorFeedbackState("feedbackAcceptedUnweighed", null, false);
+    } else {
+        setCollectorFeedbackState(
+            "feedbackTripCreated",
+            {
+                tripNumber: nextTripNumber,
+                count: targets.length,
+                batchWeight,
+                nextLoad,
+                max: MAX_CAPACITY_KG
+            },
+            false
+        );
+    }
     refreshAllDashboards();
 
 }
@@ -6760,6 +8606,7 @@ function rejectRequest(id) {
     }
 
     selectedPoolIds.delete(id);
+    handledIncomingPopupIds.add(id);
     saveRequests(requests);
     setCollectorFeedbackState("feedbackRequestRejected", null, false);
     refreshAllDashboards();
@@ -6767,12 +8614,17 @@ function rejectRequest(id) {
 }
 
 
-function getCompletionErrorText(stateKey, languageText) {
+function getCompletionErrorText(stateKey, languageText, errorEl) {
 
     const map = {
         weight: languageText.completeWeightInvalidError,
         amount: languageText.completeFinalAmountInvalidError,
-        payment: languageText.completePaymentStatusError
+        payment: languageText.completePaymentStatusError,
+        capacity: formatTemplate(languageText.completeCapacityExceededError, {
+            projected: errorEl && errorEl.dataset.projectedWeight ? errorEl.dataset.projectedWeight : "",
+            max: MAX_CAPACITY_KG,
+            kgUnit: languageText.kgUnit
+        })
     };
 
     return map[stateKey] || "";
@@ -6805,13 +8657,15 @@ function syncCompleteModalLabels() {
         const locationSummary = isAddressVisibleToCollector(target, currentCollectorId)
             ? `📍 ${target.location} • ${languageText.nearLabel} ${target.landmark}`
             : `🔒 ${languageText.addressHiddenPlaceholder}`;
-        summaryEl.textContent = `${locationSummary} • ${languageText.customerEstLabel}: ${estWeight} ${languageText.kgUnit} (₹${estPrice})`;
+        summaryEl.textContent = isUnweighedRequest(target)
+            ? `${locationSummary} • ${languageText.weightPendingPickupLabel}`
+            : `${locationSummary} • ${languageText.customerEstLabel}: ${estWeight} ${languageText.kgUnit} (₹${estPrice})`;
     }
 
     document.querySelectorAll("#complete-modal-items .complete-item-row").forEach(row => {
         const material = row.dataset.material || "";
         const unitPrice = Number(row.dataset.unitPrice) || 0;
-        const estWeight = row.dataset.estWeight || "0";
+        const estWeight = Number(row.dataset.estWeight) || 0;
         const nameEl = row.querySelector(".complete-item-name");
         const hintEl = row.querySelector(".complete-item-hint");
         const inputEl = row.querySelector(".complete-weight-input");
@@ -6819,7 +8673,9 @@ function syncCompleteModalLabels() {
 
         if (nameEl) nameEl.textContent = displayName;
         if (hintEl) {
-            hintEl.textContent = `${languageText.completeModalEstPrefix}: ${estWeight} ${languageText.kgUnit} • ₹${unitPrice}/${languageText.kgUnit}`;
+            hintEl.textContent = estWeight > 0
+                ? `${languageText.completeModalEstPrefix}: ${estWeight} ${languageText.kgUnit} • ₹${unitPrice}/${languageText.kgUnit}`
+                : `₹${unitPrice}/${languageText.kgUnit}`;
         }
         if (inputEl) {
             inputEl.setAttribute("aria-label", `${displayName} (${languageText.actualWeightLabel})`);
@@ -6828,7 +8684,7 @@ function syncCompleteModalLabels() {
 
     const errorEl = document.getElementById("complete-modal-error");
     if (errorEl && errorEl.dataset.state) {
-        errorEl.textContent = getCompletionErrorText(errorEl.dataset.state, languageText);
+        errorEl.textContent = getCompletionErrorText(errorEl.dataset.state, languageText, errorEl);
     }
 
     updateCompletionModalTotals();
@@ -6909,11 +8765,14 @@ function openCompletePickupModal(id) {
 
     itemsEl.innerHTML = items.map(item => {
         const displayName = getMaterialDisplayName(item.material, languageText);
+        const hintText = Number(item.weight) > 0
+            ? `${escapeHtml(languageText.completeModalEstPrefix)}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} • ₹${escapeHtml(item.unitPrice)}/${escapeHtml(languageText.kgUnit)}`
+            : `₹${escapeHtml(item.unitPrice)}/${escapeHtml(languageText.kgUnit)}`;
         return `
             <div class="complete-item-row" data-material="${escapeHtml(item.material)}" data-unit-price="${escapeHtml(item.unitPrice)}" data-est-weight="${escapeHtml(item.weight)}">
                 <div class="complete-item-info">
                     <strong class="complete-item-name">${escapeHtml(displayName)}</strong>
-                    <small class="complete-item-hint">${escapeHtml(languageText.completeModalEstPrefix)}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} • ₹${escapeHtml(item.unitPrice)}/${escapeHtml(languageText.kgUnit)}</small>
+                    <small class="complete-item-hint">${hintText}</small>
                 </div>
                 <input type="number" class="weight-input complete-weight-input" step="any" inputmode="decimal"
                     placeholder="${escapeHtml(languageText.weightPlaceholder)}"
@@ -6929,6 +8788,7 @@ function openCompletePickupModal(id) {
     if (errorEl) {
         errorEl.textContent = "";
         delete errorEl.dataset.state;
+        delete errorEl.dataset.projectedWeight;
     }
 
     modal.style.display = "flex";
@@ -6949,6 +8809,7 @@ function closeCompletePickupModal() {
     if (errorEl) {
         errorEl.textContent = "";
         delete errorEl.dataset.state;
+        delete errorEl.dataset.projectedWeight;
     }
     if (modal) modal.style.display = "none";
 
@@ -7044,6 +8905,53 @@ function submitCompletedPickup() {
         closeCompletePickupModal();
         setCollectorFeedbackState("feedbackAssignedOther", null, true);
         refreshAllDashboards();
+        return;
+    }
+
+    const otherAcceptedLoad = roundWeight(
+        requests.reduce((sum, req) => {
+            if (
+                req &&
+                req.id !== target.id &&
+                req.status === "accepted" &&
+                getAssignedCollectorId(req) === currentCollectorId
+            ) {
+                return sum + getRequestTotalWeight(req);
+            }
+            return sum;
+        }, 0)
+    );
+    const sameTripCompletedLoad = target.tripId
+        ? roundWeight(
+            requests.reduce((sum, req) => {
+                if (
+                    req &&
+                    req.id !== target.id &&
+                    req.tripId === target.tripId &&
+                    req.status === "completed" &&
+                    getAssignedCollectorId(req) === currentCollectorId
+                ) {
+                    const stopWeight = isVerifiedCompletedPickup(req)
+                        ? getRequestActualWeight(req)
+                        : getRequestTotalWeight(req);
+                    return sum + stopWeight;
+                }
+                return sum;
+            }, 0)
+        )
+        : 0;
+    const projectedCompletedLoad = roundWeight(otherAcceptedLoad + sameTripCompletedLoad + actualTotalWeight);
+
+    if (projectedCompletedLoad > MAX_CAPACITY_KG) {
+        if (errorEl) {
+            errorEl.dataset.state = "capacity";
+            errorEl.dataset.projectedWeight = String(projectedCompletedLoad);
+            errorEl.textContent = formatTemplate(languageText.completeCapacityExceededError, {
+                projected: projectedCompletedLoad,
+                max: MAX_CAPACITY_KG,
+                kgUnit: languageText.kgUnit
+            });
+        }
         return;
     }
 
@@ -7196,6 +9104,9 @@ function toggleAvailability() {
     if (!session) return;
 
     collectorOnline = !collectorOnline;
+    if (isDemoModeActive() && collectorOnline) {
+        ensureDemoSessionSeeded();
+    }
     saveCollectorOnline(collectorOnline);
     recheckUnmatchedRequests();
     syncAvailabilityButton();
@@ -7216,6 +9127,8 @@ function toggleAvailability() {
 // =====================================
 
 window.addEventListener("storage", event => {
+
+    if (isDemoModeActive()) return;
 
     if (
         event.key === STORAGE_KEY ||
@@ -7265,12 +9178,59 @@ window.addEventListener("storage", event => {
 
 });
 
+
+function resolveTabStartupMode() {
+
+    let hasDemoFlag = false;
+    let rawHasDemoAuth = false;
+
+    try {
+        hasDemoFlag = sessionStorage.getItem(DEMO_MODE_KEY) === "true";
+        const rawAuth = sessionStorage.getItem(AUTH_SESSION_KEY);
+        if (rawAuth) {
+            const parsed = JSON.parse(rawAuth);
+            rawHasDemoAuth = Boolean(parsed && typeof parsed === "object" && parsed.isDemo === true);
+        }
+    } catch {
+        hasDemoFlag = false;
+        rawHasDemoAuth = false;
+    }
+
+    if (hasDemoFlag !== rawHasDemoAuth) {
+        clearDemoSessionStorage();
+        clearTabAuthSession();
+        demoLoginEnabled = false;
+        return { isDemo: false, authSession: null };
+    }
+
+    const authSession = readTabAuthSession();
+    if (hasDemoFlag && (!authSession || authSession.isDemo !== true)) {
+        clearDemoSessionStorage();
+        clearTabAuthSession();
+        demoLoginEnabled = false;
+        return { isDemo: false, authSession: null };
+    }
+
+    if (hasDemoFlag && authSession && authSession.isDemo === true) {
+        clearPendingOtpStorage();
+        stopDemoOtpCountdown();
+        demoLoginEnabled = false;
+        ensureDemoSessionSeeded();
+        return { isDemo: true, authSession };
+    }
+
+    return { isDemo: false, authSession };
+
+}
+
+
 function initializeApp() {
 
     const languageSelect = document.getElementById("language");
     if (languageSelect) {
-        languageSelect.addEventListener("change", changeLanguage);
+        languageSelect.addEventListener("change", handleLanguageSelectionChange);
     }
+    initializeLanguagePreference();
 
     const authPhoneInput = document.getElementById("auth-phone-input");
     if (authPhoneInput) {
@@ -7310,39 +9270,61 @@ function initializeApp() {
         });
     }
 
-    ensureCollectorsMigrated(true);
-    const authSession = readTabAuthSession();
-    if (authSession && authSession.role === "customer") {
-        clearPendingOtpStorage();
-        stopDemoOtpCountdown();
-        activeCollectorId = "";
-        collectorOnline = false;
-        collectorBase = null;
-        migrateLegacyCustomerOwnership(authSession.phone);
-    } else if (authSession && authSession.role === "collector") {
-        clearPendingOtpStorage();
-        stopDemoOtpCountdown();
-        const collectors = getCollectors();
-        const matched = collectors.find(col => col.id === authSession.collectorId);
-        if (matched) {
-            setActiveCollectorId(matched.id);
+    const startupState = resolveTabStartupMode();
+    if (startupState.isDemo && startupState.authSession) {
+        const demoSession = startupState.authSession;
+        if (demoSession.role === "collector") {
+            const collectors = getDemoCollectors();
+            const matched = collectors.find(col => col.id === demoSession.collectorId) || collectors[0];
+            if (matched) {
+                setActiveCollectorId(matched.id);
+            } else {
+                clearDemoSessionStorage();
+                clearTabAuthSession();
+                activeCollectorId = "";
+                collectorOnline = false;
+                collectorBase = null;
+            }
         } else {
-            clearTabAuthSession();
             activeCollectorId = "";
             collectorOnline = false;
             collectorBase = null;
         }
     } else {
-        activeCollectorId = "";
-        collectorOnline = false;
-        collectorBase = null;
+        ensureCollectorsMigrated(true);
+        const authSession = startupState.authSession;
+        if (authSession && authSession.role === "customer") {
+            clearPendingOtpStorage();
+            stopDemoOtpCountdown();
+            activeCollectorId = "";
+            collectorOnline = false;
+            collectorBase = null;
+            migrateLegacyCustomerOwnership(authSession.phone);
+        } else if (authSession && authSession.role === "collector") {
+            clearPendingOtpStorage();
+            stopDemoOtpCountdown();
+            const collectors = getCollectors();
+            const matched = collectors.find(col => col.id === authSession.collectorId);
+            if (matched) {
+                setActiveCollectorId(matched.id);
+            } else {
+                clearTabAuthSession();
+                activeCollectorId = "";
+                collectorOnline = false;
+                collectorBase = null;
+            }
+        } else {
+            activeCollectorId = "";
+            collectorOnline = false;
+            collectorBase = null;
+        }
     }
 
     recheckUnmatchedRequests();
     syncMaterialRowButtons();
     changeLanguage();
     syncViewWithSession();
-    if (!readTabAuthSession()) {
+    if (!isDemoModeActive() && !readTabAuthSession()) {
         restorePendingDemoOtpUi();
     }
 
