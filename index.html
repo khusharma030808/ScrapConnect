@@ -63,18 +63,62 @@
                     recycling simpler for everyone.
                 </p>
 
-                <div class="hero-buttons">
+                <div id="auth-login-card" class="auth-login-card">
+                    <div class="auth-card-header">
+                        <span class="dashboard-tag" data-i18n="loginCardTag">DEMO LOGIN</span>
+                        <h2 data-i18n="loginCardTitle">Sign In with Phone</h2>
+                    </div>
 
-                    <button class="primary-btn"
-                        onclick="showRole('customer')">
-                        🏡 <span data-i18n="customerRole">I'm a Customer</span> →
-                    </button>
+                    <p class="auth-demo-notice" data-i18n="loginDemoNotice">
+                        Frontend Demo Only — OTP is simulated on this screen. No real SMS or backend authentication is used.
+                    </p>
 
-                    <button class="secondary-btn"
-                        onclick="showRole('collector')">
-                        🚛 <span data-i18n="collectorRole">I'm a Collector</span> →
-                    </button>
+                    <div class="auth-role-wrap">
+                        <span class="auth-field-label" data-i18n="loginRoleLabel">Continue As</span>
+                        <div class="auth-role-toggle" role="group" aria-label="Role">
+                            <button type="button" id="role-btn-customer" class="auth-role-btn active" onclick="selectLoginRole('customer')">
+                                🏡 <span data-i18n="customerRole">I'm a Customer</span>
+                            </button>
+                            <button type="button" id="role-btn-collector" class="auth-role-btn" onclick="selectLoginRole('collector')">
+                                🚛 <span data-i18n="collectorRole">I'm a Collector</span>
+                            </button>
+                        </div>
+                    </div>
 
+                    <div id="auth-phone-step" class="auth-step">
+                        <label for="auth-phone-input" class="auth-field-label" data-i18n="loginPhoneLabel">Mobile Number (10 digits)</label>
+                        <div class="auth-phone-row">
+                            <span class="auth-country-code">+91</span>
+                            <input type="tel" id="auth-phone-input" inputmode="numeric" maxlength="10"
+                                placeholder="Enter 10-digit mobile number"
+                                data-i18n-placeholder="loginPhonePlaceholder">
+                        </div>
+                        <button type="button" id="send-otp-btn" class="primary-btn auth-submit-btn" onclick="sendDemoOtp()" data-i18n="sendOtpBtn">
+                            Send Demo OTP →
+                        </button>
+                    </div>
+
+                    <div id="auth-otp-step" class="auth-step" style="display: none;">
+                        <div id="demo-otp-banner" class="demo-otp-banner"></div>
+                        <div id="demo-otp-countdown" class="demo-otp-countdown" aria-live="polite"></div>
+                        <label for="auth-otp-input" class="auth-field-label" data-i18n="otpInputLabel">Enter 6-Digit Demo OTP</label>
+                        <input type="tel" id="auth-otp-input" inputmode="numeric" maxlength="6"
+                            placeholder="Enter 6-digit OTP"
+                            data-i18n-placeholder="otpInputPlaceholder">
+                        <button type="button" id="verify-otp-btn" class="primary-btn auth-submit-btn" onclick="verifyDemoOtp()" data-i18n="verifyOtpBtn">
+                            Verify &amp; Continue →
+                        </button>
+                        <div class="auth-secondary-actions">
+                            <button type="button" id="resend-otp-btn" class="action-btn clear-pool-btn" onclick="sendDemoOtp(true)" data-i18n="resendOtpBtn">
+                                Resend Demo OTP
+                            </button>
+                            <button type="button" id="change-phone-role-btn" class="action-btn clear-pool-btn" onclick="resetDemoOtpStep()" data-i18n="changePhoneRoleBtn">
+                                Change Number / Role
+                            </button>
+                        </div>
+                    </div>
+
+                    <p id="auth-feedback" class="auth-feedback"></p>
                 </div>
 
                 <div class="hero-note" data-i18n="heroNote">
@@ -302,11 +346,14 @@
                     </p>
                 </div>
 
-                <button class="back-btn"
-                    onclick="goHome()"
-                    data-i18n="backHome">
-                    ← Back to Home
-                </button>
+                <div class="dashboard-header-actions">
+                    <span id="customer-session-badge" class="session-identity-badge"></span>
+                    <button type="button" id="customer-logout-btn" class="back-btn logout-btn"
+                        onclick="logoutUser()"
+                        data-i18n="logoutBtn">
+                        Logout
+                    </button>
+                </div>
 
             </div>
 
@@ -399,6 +446,19 @@
                         </button>
 
                         <small id="customer-gps-status" class="coords-status"></small>
+                    </div>
+
+
+                    <div class="address-confirm-wrap">
+                        <label class="address-confirm-label" for="customer-address-confirm">
+                            <input type="checkbox" id="customer-address-confirm">
+                            <span data-i18n="addressConfirmLabel">
+                                I confirm the entered area and landmark correspond to the captured GPS location.
+                            </span>
+                        </label>
+                        <small class="address-confirm-note" data-i18n="addressConfirmNote">
+                            Customer confirmation only — entered text is not automatically verified against map addresses.
+                        </small>
                     </div>
 
 
@@ -535,67 +595,14 @@
                     </p>
                 </div>
 
-                <button class="back-btn"
-                    onclick="goHome()"
-                    data-i18n="backHome">
-                    ← Back to Home
-                </button>
-
-            </div>
-
-
-            <!-- COLLECTOR PROFILE SWITCHER -->
-
-            <div class="collector-profile-card">
-
-                <div class="collector-profile-top">
-
-                    <div>
-                        <h2 data-i18n="collectorProfileTitle">
-                            Collector Profile
-                        </h2>
-
-                        <p data-i18n="collectorProfileDesc">
-                            Switch between simulated collector accounts or create a new profile in this browser.
-                        </p>
-                    </div>
-
-                    <div class="collector-profile-controls">
-                        <label for="collector-profile-select" data-i18n="collectorProfileLabel">
-                            Active Collector
-                        </label>
-                        <select id="collector-profile-select" onchange="switchCollectorProfile(this.value)"></select>
-                        <button type="button"
-                            id="add-collector-btn"
-                            class="action-btn clear-pool-btn"
-                            onclick="openAddCollectorForm()"
-                            data-i18n="addCollectorBtn">
-                            + Add Collector
-                        </button>
-                    </div>
-
-                </div>
-
-                <div id="add-collector-form" class="collector-add-form" style="display: none;">
-                    <input type="text"
-                        id="new-collector-name"
-                        placeholder="Enter collector name (e.g., Ramesh)"
-                        data-i18n-placeholder="newCollectorPlaceholder">
-                    <button type="button"
-                        class="action-btn accept-btn"
-                        onclick="createCollectorProfileFromInput()"
-                        data-i18n="saveCollectorBtn">
-                        Save Profile
-                    </button>
-                    <button type="button"
-                        class="action-btn clear-pool-btn"
-                        onclick="closeAddCollectorForm()"
-                        data-i18n="cancelAddCollectorBtn">
-                        Cancel
+                <div class="dashboard-header-actions">
+                    <span id="collector-session-badge" class="session-identity-badge"></span>
+                    <button type="button" id="collector-logout-btn" class="back-btn logout-btn"
+                        onclick="logoutUser()"
+                        data-i18n="logoutBtn">
+                        Logout
                     </button>
                 </div>
-
-                <p id="collector-profile-feedback" class="collector-profile-feedback"></p>
 
             </div>
 

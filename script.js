@@ -9,9 +9,14 @@ const ONLINE_KEY = "scrapconnect_collector_online";
 const BASE_LOCATION_KEY = "scrapconnect_collector_base";
 const COLLECTORS_KEY = "scrapconnect_collectors";
 const ACTIVE_COLLECTOR_KEY = "scrapconnect_active_collector";
+const AUTH_SESSION_KEY = "scrapconnect_auth_session";
+const DEMO_OTP_PENDING_KEY = "scrapconnect_demo_otp_pending";
+const LEGACY_CUSTOMER_BACKUP_KEY = "scrapconnect_requests_legacy_backup_v1";
+const LEGACY_CUSTOMER_MIGRATED_KEY = "scrapconnect_legacy_customer_migrated";
 const DEFAULT_COLLECTOR_ID = "collector_1";
 const MAX_CAPACITY_KG = 40;
 const MAX_RADIUS_KM = 1.0;
+const DEMO_OTP_TTL_MS = 5 * 60 * 1000;
 const SCRAP_PRICES = {
     Paper: 12,
     Cardboard: 8,
@@ -20,7 +25,7 @@ const SCRAP_PRICES = {
     Metal: 30
 };
 
-let activeCollectorId = DEFAULT_COLLECTOR_ID;
+let activeCollectorId = "";
 let lastMigratedRequestsRaw = null;
 let lastMigratedTripsRaw = null;
 let collectorOnline = false;
@@ -32,6 +37,13 @@ let isSubmittingRequest = false;
 const selectedPoolIds = new Set();
 let completingRequestId = null;
 let isFinalAmountManuallyEdited = false;
+let demoOtpCountdownIntervalId = null;
+const pendingAuthState = {
+    role: "customer",
+    phone: "",
+    otpCode: "",
+    expiresAtMs: 0
+};
 
 
 // =====================================
@@ -291,7 +303,38 @@ const translations = {
         unmatchedSavedNoEligible: "Request saved on this device, but no nearby collector within {maxRadius} {kmUnit} with enough capacity is available right now ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
         statusHintUnmatchedNoBase: "Saved on this device. Waiting for a nearby collector to set their service location.",
         statusHintUnmatchedNoOnline: "Saved on this device. Collectors are registered, but none are online right now.",
-        statusHintUnmatchedNoEligible: "Saved on this device. No online collector within 1 km currently has enough vehicle space (40 kg limit)."
+        statusHintUnmatchedNoEligible: "Saved on this device. No online collector within 1 km currently has enough vehicle space (40 kg limit).",
+        addressConfirmLabel: "I confirm the entered area and landmark correspond to the captured GPS location.",
+        addressConfirmNote: "Customer confirmation only — entered text is not automatically verified against map addresses.",
+        addressConfirmRequiredError: "Please confirm that the entered area and landmark match your captured GPS location before submitting.",
+        addressHiddenPlaceholder: "Full address and landmark hidden until you accept this pickup",
+        statusHintPendingAllDeclined: "Nearby available collectors declined this request for now. It remains saved and open if another nearby collector becomes available, or you can cancel it.",
+        assignedCollectorLabel: "Assigned collector",
+        loginCardTag: "DEMO LOGIN",
+        loginCardTitle: "Sign In with Phone",
+        loginDemoNotice: "Frontend Demo Only ? OTP is simulated on this screen. No real SMS or backend authentication is used.",
+        loginRoleLabel: "Continue As",
+        loginPhoneLabel: "Mobile Number (10 digits)",
+        loginPhonePlaceholder: "Enter 10-digit mobile number",
+        sendOtpBtn: "Send Demo OTP ?",
+        demoOtpBannerLabel: "Demo OTP (simulated ? no SMS sent):",
+        otpInputLabel: "Enter 6-Digit Demo OTP",
+        otpInputPlaceholder: "Enter 6-digit OTP",
+        verifyOtpBtn: "Verify & Continue ?",
+        resendOtpBtn: "Resend Demo OTP",
+        changePhoneRoleBtn: "Change Number / Role",
+        logoutBtn: "Logout",
+        signedInCustomerLabel: "Customer",
+        signedInCollectorLabel: "Collector",
+        authInvalidPhoneError: "Please enter a valid 10-digit mobile number.",
+        authOtpSentInfo: "Demo OTP generated below. Enter it to verify and open your dashboard.",
+        authOtpRequiredError: "Please enter the 6-digit Demo OTP shown above.",
+        authOtpInvalidError: "Incorrect Demo OTP. Please check the code shown above or resend.",
+        authOtpExpiredError: "OTP expired. Please request a new OTP.",
+        authRoleGuardError: "Please log in with the matching role to perform this action.",
+        authOwnershipError: "You can only modify requests belonging to your signed-in account.",
+        otpCountdownLabel: "OTP expires in",
+        otpExpiredTimerLabel: "Expired"
     },
 
     hi: {
@@ -545,7 +588,38 @@ const translations = {
         unmatchedSavedNoEligible: "अनुरोध इस डिवाइस पर सहेजा गया है, लेकिन अभी {maxRadius} {kmUnit} के भीतर पर्याप्त क्षमता वाला कोई नज़दीकी कबाड़ीवाला उपलब्ध नहीं है ({totalWeight} {kgUnit} • {estPrefix} ₹{est})।",
         statusHintUnmatchedNoBase: "इस डिवाइस पर सहेजा गया। नज़दीकी कबाड़ीवाले द्वारा अपना सेवा स्थान सेट करने की प्रतीक्षा है।",
         statusHintUnmatchedNoOnline: "इस डिवाइस पर सहेजा गया। कबाड़ीवाले उपलब्ध हैं, लेकिन अभी कोई ऑनलाइन नहीं है।",
-        statusHintUnmatchedNoEligible: "इस डिवाइस पर सहेजा गया। 1 किमी के भीतर किसी भी ऑनलाइन कबाड़ीवाले के पास अभी पर्याप्त जगह (40 किग्रा सीमा) नहीं है।"
+        statusHintUnmatchedNoEligible: "इस डिवाइस पर सहेजा गया। 1 किमी के भीतर किसी भी ऑनलाइन कबाड़ीवाले के पास अभी पर्याप्त जगह (40 किग्रा सीमा) नहीं है।",
+        addressConfirmLabel: "मैं पुष्टि करता/करती हूँ कि दर्ज किया गया क्षेत्र और लैंडमार्क कैप्चर किए गए GPS स्थान से मेल खाता है।",
+        addressConfirmNote: "केवल ग्राहक की पुष्टि — दर्ज किए गए पते की स्वचालित रूप से मानचित्र से जांच नहीं होती है।",
+        addressConfirmRequiredError: "सबमिट करने से पहले कृपया पुष्टि करें कि दर्ज किया गया क्षेत्र और लैंडमार्क आपके कैप्चर किए गए GPS स्थान से मेल खाता है।",
+        addressHiddenPlaceholder: "जब तक आप यह पिकअप स्वीकार नहीं करते, तब तक पूरा पता और लैंडमार्क छिपा रहेगा",
+        statusHintPendingAllDeclined: "पास के उपलब्ध कबाड़ीवालों ने अभी यह अनुरोध अस्वीकार कर दिया है। यह सहेजा हुआ और खुला रहेगा ताकि कोई अन्य नज़दीकी कबाड़ीवाला उपलब्ध होने पर इसे देख सके, या आप इसे रद्द कर सकते हैं।",
+        assignedCollectorLabel: "नियुक्त कबाड़ीवाला",
+        loginCardTag: "डेमो लॉगिन",
+        loginCardTitle: "फ़ोन नंबर से साइन इन करें",
+        loginDemoNotice: "केवल फ्रंटएंड डेमो — OTP इसी स्क्रीन पर सिम्युलेट किया जाता है। कोई वास्तविक SMS या सर्वर प्रमाणीकरण नहीं है।",
+        loginRoleLabel: "भूमिका चुनें",
+        loginPhoneLabel: "मोबाइल नंबर (10 अंक)",
+        loginPhonePlaceholder: "10 अंकों का मोबाइल नंबर दर्ज करें",
+        sendOtpBtn: "डेमो OTP भेजें →",
+        demoOtpBannerLabel: "डेमो OTP (सिम्युलेटेड — कोई SMS नहीं भेजा गया):",
+        otpInputLabel: "6 अंकों का डेमो OTP दर्ज करें",
+        otpInputPlaceholder: "6 अंकों का OTP दर्ज करें",
+        verifyOtpBtn: "सत्यापित करें और आगे बढ़ें →",
+        resendOtpBtn: "डेमो OTP फिर भेजें",
+        changePhoneRoleBtn: "नंबर / भूमिका बदलें",
+        logoutBtn: "लॉगआउट",
+        signedInCustomerLabel: "ग्राहक",
+        signedInCollectorLabel: "कबाड़ीवाला",
+        authInvalidPhoneError: "कृपया 10 अंकों का मान्य मोबाइल नंबर दर्ज करें।",
+        authOtpSentInfo: "नीचे डेमो OTP दिखाया गया है। डैशबोर्ड खोलने के लिए इसे दर्ज करें।",
+        authOtpRequiredError: "कृपया ऊपर दिखाया गया 6 अंकों का डेमो OTP दर्ज करें।",
+        authOtpInvalidError: "गलत डेमो OTP। कृपया ऊपर दिखाया कोड जांचें या पुनः भेजें।",
+        authOtpExpiredError: "OTP समाप्त हो गया है। कृपया नया OTP अनुरोध करें।",
+        authRoleGuardError: "यह कार्रवाई करने के लिए कृपया सही भूमिका से लॉगिन करें।",
+        authOwnershipError: "आप केवल अपने साइन-इन खाते के अनुरोध ही बदल सकते हैं।",
+        otpCountdownLabel: "OTP समाप्त होने में समय",
+        otpExpiredTimerLabel: "समाप्त"
     },
 
     gu: {
@@ -799,7 +873,38 @@ const translations = {
         unmatchedSavedNoEligible: "વિનંતી આ ઉપકરણ પર સાચવવામાં આવી છે, પરંતુ હાલમાં {maxRadius} {kmUnit} ની અંદર પૂરતી ક્ષમતા સાથે કોઈ નજીકનો કલેક્ટર ઉપલબ્ધ નથી ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
         statusHintUnmatchedNoBase: "આ ઉપકરણ પર સાચવેલ. નજીકનો કલેક્ટર પોતાનું સેવા સ્થાન સેટ કરે તેની રાહ જોઈ રહ્યું છે.",
         statusHintUnmatchedNoOnline: "આ ઉપકરણ પર સાચવેલ. કલેક્ટર્સ છે, પરંતુ હાલમાં કોઈ ઓનલાઇન નથી.",
-        statusHintUnmatchedNoEligible: "આ ઉપકરણ પર સાચવેલ. 1 કિમીની અંદરના કોઈ પણ ઓનલાઇન કલેક્ટર પાસે હાલમાં પૂરતી જગ્યા (40 કિગ્રા મર્યાદા) નથી."
+        statusHintUnmatchedNoEligible: "આ ઉપકરણ પર સાચવેલ. 1 કિમીની અંદરના કોઈ પણ ઓનલાઇન કલેક્ટર પાસે હાલમાં પૂરતી જગ્યા (40 કિગ્રા મર્યાદા) નથી.",
+        addressConfirmLabel: "હું પુષ્ટિ કરું છું કે દાખલ કરેલ વિસ્તાર અને લેન્ડમાર્ક કેપ્ચર કરેલ GPS સ્થાન સાથે સુસંગત છે.",
+        addressConfirmNote: "માત્ર ગ્રાહકની પુષ્ટિ — દાખલ કરેલ લખાણની નકશાના સરનામા સાથે આપોઆપ ચકાસણી થતી નથી.",
+        addressConfirmRequiredError: "સબમિટ કરતા પહેલા કૃપા કરીને પુષ્ટિ કરો કે દાખલ કરેલ વિસ્તાર અને લેન્ડમાર્ક તમારા કેપ્ચર કરેલ GPS સ્થાન સાથે મેળ ખાય છે.",
+        addressHiddenPlaceholder: "તમે આ પિકઅપ સ્વીકારો ત્યાં સુધી પૂરું સરનામું અને લેન્ડમાર્ક છુપાયેલું રહેશે",
+        statusHintPendingAllDeclined: "નજીકના ઉપલબ્ધ કલેક્ટર્સે હાલ પૂરતી આ વિનંતી નકારી છે. જો બીજો કોઈ નજીકનો કલેક્ટર ઉપલબ્ધ થાય તો તે માટે આ વિનંતી સાચવેલી અને ખુલ્લી રહેશે, અથવા તમે તેને રદ કરી શકો છો.",
+        assignedCollectorLabel: "સોંપાયેલ કલેક્ટર",
+        loginCardTag: "ડેમો લૉગિન",
+        loginCardTitle: "ફોન નંબરથી સાઇન ઇન કરો",
+        loginDemoNotice: "ફક્ત ફ્રન્ટએન્ડ ડેમો — OTP આ સ્ક્રીન પર સિમ્યુલેટ થાય છે. કોઈ વાસ્તવિક SMS કે સર્વર ચકાસણી નથી.",
+        loginRoleLabel: "ભૂમિકા પસંદ કરો",
+        loginPhoneLabel: "મોબાઇલ નંબર (10 અંક)",
+        loginPhonePlaceholder: "10 અંકનો મોબાઇલ નંબર દાખલ કરો",
+        sendOtpBtn: "ડેમો OTP મોકલો →",
+        demoOtpBannerLabel: "ડેમો OTP (સિમ્યુલેટેડ — કોઈ SMS મોકલાયો નથી):",
+        otpInputLabel: "6 અંકનો ડેમો OTP દાખલ કરો",
+        otpInputPlaceholder: "6 અંકનો OTP દાખલ કરો",
+        verifyOtpBtn: "ચકાસો અને આગળ વધો →",
+        resendOtpBtn: "ડેમો OTP ફરી મોકલો",
+        changePhoneRoleBtn: "નંબર / ભૂમિકા બદલો",
+        logoutBtn: "લૉગઆઉટ",
+        signedInCustomerLabel: "ગ્રાહક",
+        signedInCollectorLabel: "કલેક્ટર",
+        authInvalidPhoneError: "કૃપા કરીને માન્ય 10 અંકનો મોબાઇલ નંબર દાખલ કરો.",
+        authOtpSentInfo: "નીચે ડેમો OTP બતાવ્યો છે. ડેશબોર્ડ ખોલવા માટે તે દાખલ કરો.",
+        authOtpRequiredError: "કૃપા કરીને ઉપર બતાવેલ 6 અંકનો ડેમો OTP દાખલ કરો.",
+        authOtpInvalidError: "ખોટો ડેમો OTP. ઉપર બતાવેલ કોડ તપાસો અથવા ફરી મોકલો.",
+        authOtpExpiredError: "OTP સમયસીમા સમાપ્ત થઈ ગઈ છે. કૃપા કરીને નવો OTP વિનંતી કરો.",
+        authRoleGuardError: "આ ક્રિયા કરવા માટે કૃપા કરીને યોગ્ય ભૂમિકાથી લૉગિન કરો.",
+        authOwnershipError: "તમે ફક્ત તમારા સાઇન-ઇન ખાતાની વિનંતીઓ જ બદલી શકો છો.",
+        otpCountdownLabel: "OTP સમય બાકી",
+        otpExpiredTimerLabel: "સમાપ્ત"
     },
 
     mr: {
@@ -1053,7 +1158,38 @@ const translations = {
         unmatchedSavedNoEligible: "विनंती या डिव्हाइसवर जतन केली आहे, परंतु सध्या {maxRadius} {kmUnit} च्या आत पुरेशी क्षमता असलेला जवळचा संग्राहक उपलब्ध नाही ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
         statusHintUnmatchedNoBase: "या डिव्हाइसवर जतन केले आहे. जवळच्या संग्राहकाने सेवा ठिकाण सेट करण्याची प्रतीक्षा आहे.",
         statusHintUnmatchedNoOnline: "या डिव्हाइसवर जतन केले आहे. संग्राहक आहेत, पण सध्या कोणीही ऑनलाइन नाही.",
-        statusHintUnmatchedNoEligible: "या डिव्हाइसवर जतन केले आहे. 1 किमी मधील कोणत्याही ऑनलाइन संग्राहकाकडे सध्या पुरेशी जागा (40 किग्रॅ मर्यादा) नाही."
+        statusHintUnmatchedNoEligible: "या डिव्हाइसवर जतन केले आहे. 1 किमी मधील कोणत्याही ऑनलाइन संग्राहकाकडे सध्या पुरेशी जागा (40 किग्रॅ मर्यादा) नाही.",
+        addressConfirmLabel: "मी पुष्टी करतो/करते की प्रविष्ट केलेला परिसर आणि जवळची खूण कॅप्चर केलेल्या GPS स्थानाशी जुळते.",
+        addressConfirmNote: "फक्त ग्राहकाची पुष्टी — प्रविष्ट केलेल्या पत्त्याची नकाशावरील पत्त्याशी स्वयंचलित तपासणी होत नाही.",
+        addressConfirmRequiredError: "सबमिट करण्यापूर्वी कृपया पुष्टी करा की प्रविष्ट केलेला परिसर आणि खूण तुमच्या कॅप्चर केलेल्या GPS स्थानाशी जुळते.",
+        addressHiddenPlaceholder: "तुम्ही हा पिकअप स्वीकारेपर्यंत पूर्ण पत्ता आणि खूण लपवलेली राहील",
+        statusHintPendingAllDeclined: "जवळच्या उपलब्ध संग्राहकांनी सध्या ही विनंती नाकारली आहे. भविष्यात दुसरा जवळचा संग्राहक उपलब्ध झाल्यास ही विनंती जतन केलेली आणि खुली राहील, किंवा तुम्ही ती रद्द करू शकता.",
+        assignedCollectorLabel: "नेमलेला संग्राहक",
+        loginCardTag: "डेमो लॉगिन",
+        loginCardTitle: "फोन नंबरने साइन इन करा",
+        loginDemoNotice: "फक्त फ्रंटएंड डेमो — OTP या स्क्रीनवर सिम्युलेट केला जातो. कोणताही प्रत्यक्ष SMS किंवा सर्व्हर पडताळणी नाही.",
+        loginRoleLabel: "भूमिका निवडा",
+        loginPhoneLabel: "मोबाइल नंबर (10 अंक)",
+        loginPhonePlaceholder: "10 अंकी मोबाइल नंबर टाका",
+        sendOtpBtn: "डेमो OTP पाठवा →",
+        demoOtpBannerLabel: "डेमो OTP (सिम्युलेटेड — SMS पाठवला नाही):",
+        otpInputLabel: "6 अंकी डेमो OTP टाका",
+        otpInputPlaceholder: "6 अंकी OTP टाका",
+        verifyOtpBtn: "पडताळा आणि पुढे जा →",
+        resendOtpBtn: "डेमो OTP पुन्हा पाठवा",
+        changePhoneRoleBtn: "नंबर / भूमिका बदला",
+        logoutBtn: "लॉगआउट",
+        signedInCustomerLabel: "ग्राहक",
+        signedInCollectorLabel: "संग्राहक",
+        authInvalidPhoneError: "कृपया वैध 10 अंकी मोबाइल नंबर टाका.",
+        authOtpSentInfo: "खाली डेमो OTP तयार झाला आहे. डॅशबोर्ड उघडण्यासाठी तो टाका.",
+        authOtpRequiredError: "कृपया वर दाखवलेला 6 अंकी डेमो OTP टाका.",
+        authOtpInvalidError: "चुकीचा डेमो OTP. कृपया वरचा कोड तपासा किंवा पुन्हा पाठवा.",
+        authOtpExpiredError: "OTP कालबाह्य झाला आहे. कृपया नवीन OTP ची विनंती करा.",
+        authRoleGuardError: "ही कृती करण्यासाठी कृपया योग्य भूमिकेतून लॉगिन करा.",
+        authOwnershipError: "तुम्ही फक्त तुमच्या साइन-इन केलेल्या खात्याच्या विनंत्या बदलू शकता.",
+        otpCountdownLabel: "OTP शिल्लक वेळ",
+        otpExpiredTimerLabel: "कालबाह्य"
     },
 
     pa: {
@@ -1307,7 +1443,38 @@ const translations = {
         unmatchedSavedNoEligible: "ਬੇਨਤੀ ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ ਕਰ ਲਈ ਗਈ ਹੈ, ਪਰ ਇਸ ਵੇਲੇ {maxRadius} {kmUnit} ਦੇ ਅੰਦਰ ਲੋੜੀਂਦੀ ਸਮਰੱਥਾ ਵਾਲਾ ਕੋਈ ਨੇੜਲਾ ਕਲੈਕਟਰ ਉਪਲਬਧ ਨਹੀਂ ਹੈ ({totalWeight} {kgUnit} • {estPrefix} ₹{est})।",
         statusHintUnmatchedNoBase: "ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ। ਨੇੜਲੇ ਕਲੈਕਟਰ ਵੱਲੋਂ ਸੇਵਾ ਟਿਕਾਣਾ ਸੈੱਟ ਕਰਨ ਦੀ ਉਡੀਕ ਹੈ।",
         statusHintUnmatchedNoOnline: "ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ। ਕਲੈਕਟਰ ਮੌਜੂਦ ਹਨ, ਪਰ ਇਸ ਸਮੇਂ ਕੋਈ ਆਨਲਾਈਨ ਨਹੀਂ ਹੈ।",
-        statusHintUnmatchedNoEligible: "ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ। 1 ਕਿਲੋਮੀਟਰ ਦੇ ਅੰਦਰ ਕਿਸੇ ਵੀ ਆਨਲਾਈਨ ਕਲੈਕਟਰ ਕੋਲ ਇਸ ਸਮੇਂ ਕਾਫ਼ੀ ਥਾਂ (40 ਕਿਲੋ ਸੀਮਾ) ਨਹੀਂ ਹੈ।"
+        statusHintUnmatchedNoEligible: "ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ। 1 ਕਿਲੋਮੀਟਰ ਦੇ ਅੰਦਰ ਕਿਸੇ ਵੀ ਆਨਲਾਈਨ ਕਲੈਕਟਰ ਕੋਲ ਇਸ ਸਮੇਂ ਕਾਫ਼ੀ ਥਾਂ (40 ਕਿਲੋ ਸੀਮਾ) ਨਹੀਂ ਹੈ।",
+        addressConfirmLabel: "ਮੈਂ ਪੁਸ਼ਟੀ ਕਰਦਾ/ਕਰਦੀ ਹਾਂ ਕਿ ਦਰਜ ਕੀਤਾ ਖੇਤਰ ਅਤੇ ਨੇੜਲੀ ਨਿਸ਼ਾਨੀ ਕੈਪਚਰ ਕੀਤੇ GPS ਟਿਕਾਣੇ ਨਾਲ ਮੇਲ ਖਾਂਦੀ ਹੈ।",
+        addressConfirmNote: "ਸਿਰਫ਼ ਗਾਹਕ ਦੀ ਪੁਸ਼ਟੀ — ਦਰਜ ਕੀਤੇ ਪਤੇ ਦੀ ਆਪਣੇ-ਆਪ ਨਕਸ਼ੇ ਨਾਲ ਜਾਂਚ ਨਹੀਂ ਕੀਤੀ ਜਾਂਦੀ।",
+        addressConfirmRequiredError: "ਸਬਮਿਟ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਕਿਰਪਾ ਕਰਕੇ ਪੁਸ਼ਟੀ ਕਰੋ ਕਿ ਦਰਜ ਕੀਤਾ ਖੇਤਰ ਅਤੇ ਨਿਸ਼ਾਨੀ ਤੁਹਾਡੇ ਕੈਪਚਰ ਕੀਤੇ GPS ਟਿਕਾਣੇ ਨਾਲ ਮੇਲ ਖਾਂਦੀ ਹੈ।",
+        addressHiddenPlaceholder: "ਤੁਹਾਡੇ ਵੱਲੋਂ ਇਹ ਪਿਕਅੱਪ ਸਵੀਕਾਰ ਕਰਨ ਤੱਕ ਪੂਰਾ ਪਤਾ ਅਤੇ ਨਿਸ਼ਾਨੀ ਲੁਕੀ ਰਹੇਗੀ",
+        statusHintPendingAllDeclined: "ਨੇੜਲੇ ਉਪਲਬਧ ਕਲੈਕਟਰਾਂ ਨੇ ਫਿਲਹਾਲ ਇਹ ਬੇਨਤੀ ਰੱਦ ਕਰ ਦਿੱਤੀ ਹੈ। ਜੇ ਕੋਈ ਹੋਰ ਨੇੜਲਾ ਕਲੈਕਟਰ ਉਪਲਬਧ ਹੁੰਦਾ ਹੈ ਤਾਂ ਇਹ ਸੁਰੱਖਿਅਤ ਅਤੇ ਖੁੱਲ੍ਹੀ ਰਹੇਗੀ, ਜਾਂ ਤੁਸੀਂ ਇਸਨੂੰ ਰੱਦ ਕਰ ਸਕਦੇ ਹੋ।",
+        assignedCollectorLabel: "ਨਿਯੁਕਤ ਕਲੈਕਟਰ",
+        loginCardTag: "ਡੈਮੋ ਲੌਗਿਨ",
+        loginCardTitle: "ਫ਼ੋਨ ਨੰਬਰ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ",
+        loginDemoNotice: "ਸਿਰਫ਼ ਫਰੰਟਐਂਡ ਡੈਮੋ — OTP ਇਸੇ ਸਕ੍ਰੀਨ 'ਤੇ ਸਿਮੂਲੇਟ ਕੀਤਾ ਜਾਂਦਾ ਹੈ। ਕੋਈ ਅਸਲੀ SMS ਜਾਂ ਸਰਵਰ ਤਸਦੀਕ ਨਹੀਂ ਹੈ।",
+        loginRoleLabel: "ਭੂਮਿਕਾ ਚੁਣੋ",
+        loginPhoneLabel: "ਮੋਬਾਈਲ ਨੰਬਰ (10 ਅੰਕ)",
+        loginPhonePlaceholder: "10 ਅੰਕਾਂ ਦਾ ਮੋਬਾਈਲ ਨੰਬਰ ਦਰਜ ਕਰੋ",
+        sendOtpBtn: "ਡੈਮੋ OTP ਭੇਜੋ →",
+        demoOtpBannerLabel: "ਡੈਮੋ OTP (ਸਿਮੂਲੇਟਡ — ਕੋਈ SMS ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ):",
+        otpInputLabel: "6 ਅੰਕਾਂ ਦਾ ਡੈਮੋ OTP ਦਰਜ ਕਰੋ",
+        otpInputPlaceholder: "6 ਅੰਕਾਂ ਦਾ OTP ਦਰਜ ਕਰੋ",
+        verifyOtpBtn: "ਤਸਦੀਕ ਕਰੋ ਅਤੇ ਜਾਰੀ ਰੱਖੋ →",
+        resendOtpBtn: "ਡੈਮੋ OTP ਦੁਬਾਰਾ ਭੇਜੋ",
+        changePhoneRoleBtn: "ਨੰਬਰ / ਭੂਮਿਕਾ ਬਦਲੋ",
+        logoutBtn: "ਲੌਗਆਉਟ",
+        signedInCustomerLabel: "ਗਾਹਕ",
+        signedInCollectorLabel: "ਕਲੈਕਟਰ",
+        authInvalidPhoneError: "ਕਿਰਪਾ ਕਰਕੇ ਸਹੀ 10 ਅੰਕਾਂ ਦਾ ਮੋਬਾਈਲ ਨੰਬਰ ਦਰਜ ਕਰੋ।",
+        authOtpSentInfo: "ਹੇਠਾਂ ਡੈਮੋ OTP ਦਿਖਾਇਆ ਗਿਆ ਹੈ। ਡੈਸ਼ਬੋਰਡ ਖੋਲ੍ਹਣ ਲਈ ਇਸਨੂੰ ਦਰਜ ਕਰੋ।",
+        authOtpRequiredError: "ਕਿਰਪਾ ਕਰਕੇ ਉੱਪਰ ਦਿਖਾਇਆ 6 ਅੰਕਾਂ ਦਾ ਡੈਮੋ OTP ਦਰਜ ਕਰੋ।",
+        authOtpInvalidError: "ਗਲਤ ਡੈਮੋ OTP। ਕਿਰਪਾ ਕਰਕੇ ਉੱਪਰ ਵਾਲਾ ਕੋਡ ਜਾਂਚੋ ਜਾਂ ਦੁਬਾਰਾ ਭੇਜੋ।",
+        authOtpExpiredError: "OTP ਦੀ ਮਿਆਦ ਮੁੱਕ ਗਈ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਨਵਾਂ OTP ਮੰਗੋ।",
+        authRoleGuardError: "ਇਹ ਕਾਰਵਾਈ ਕਰਨ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਸਹੀ ਭੂਮਿਕਾ ਨਾਲ ਲੌਗਿਨ ਕਰੋ।",
+        authOwnershipError: "ਤੁਸੀਂ ਸਿਰਫ਼ ਆਪਣੇ ਸਾਈਨ-ਇਨ ਖਾਤੇ ਦੀਆਂ ਬੇਨਤੀਆਂ ਹੀ ਬਦਲ ਸਕਦੇ ਹੋ।",
+        otpCountdownLabel: "OTP ਬਾਕੀ ਸਮਾਂ",
+        otpExpiredTimerLabel: "ਮਿਆਦ ਪੁੱਗੀ"
     },
 
     bn: {
@@ -1561,7 +1728,38 @@ const translations = {
         unmatchedSavedNoEligible: "অনুরোধটি এই ডিভাইসে সংরক্ষিত হয়েছে, তবে এই মুহূর্তে {maxRadius} {kmUnit}-এর মধ্যে পর্যাপ্ত ধারণক্ষমতাসহ কোনো কাছাকাছি সংগ্রাহক পাওয়া যায়নি ({totalWeight} {kgUnit} • {estPrefix} ₹{est})।",
         statusHintUnmatchedNoBase: "এই ডিভাইসে সংরক্ষিত। কাছাকাছি সংগ্রাহকের পরিষেবা অবস্থান সেট করার অপেক্ষায়।",
         statusHintUnmatchedNoOnline: "এই ডিভাইসে সংরক্ষিত। সংগ্রাহক রয়েছে, কিন্তু এই মুহূর্তে কেউ অনলাইনে নেই।",
-        statusHintUnmatchedNoEligible: "এই ডিভাইসে সংরক্ষিত। ১ কিমির মধ্যে কোনো অনলাইন সংগ্রাহকের কাছে বর্তমানে পর্যাপ্ত জায়গা (৪০ কেজি সীমা) নেই।"
+        statusHintUnmatchedNoEligible: "এই ডিভাইসে সংরক্ষিত। ১ কিমির মধ্যে কোনো অনলাইন সংগ্রাহকের কাছে বর্তমানে পর্যাপ্ত জায়গা (৪০ কেজি সীমা) নেই।",
+        addressConfirmLabel: "আমি নিশ্চিত করছি যে প্রদত্ত এলাকা ও ল্যান্ডমার্কটি ধারণকৃত GPS অবস্থানের সাথে সামঞ্জস্যপূর্ণ।",
+        addressConfirmNote: "শুধুমাত্র গ্রাহকের নিশ্চিতকরণ — প্রদত্ত ঠিকানা স্বয়ংক্রিয়ভাবে মানচিত্রের সাথে যাচাই করা হয় না।",
+        addressConfirmRequiredError: "জমা দেওয়ার আগে অনুগ্রহ করে নিশ্চিত করুন যে আপনার প্রদত্ত এলাকা ও ল্যান্ডমার্ক ধারণকৃত GPS অবস্থানের সাথে মিলে যায়।",
+        addressHiddenPlaceholder: "আপনি এই পিকআপটি গ্রহণ না করা পর্যন্ত সম্পূর্ণ ঠিকানা এবং ল্যান্ডমার্ক লুকানো থাকবে",
+        statusHintPendingAllDeclined: "কাছাকাছি থাকা সংগ্রাহকরা আপাতত এই অনুরোধটি প্রত্যাখ্যান করেছেন। পরে অন্য কোনো কাছাকাছি সংগ্রাহক উপলব্ধ হলে এটি সংরক্ষিত ও খোলা থাকবে, অথবা আপনি এটি বাতিল করতে পারেন।",
+        assignedCollectorLabel: "নির্ধারিত সংগ্রাহক",
+        loginCardTag: "ডেমো লগইন",
+        loginCardTitle: "ফোন নম্বর দিয়ে সাইন ইন করুন",
+        loginDemoNotice: "শুধুমাত্র ফ্রন্টএন্ড ডেমো — OTP এই স্ক্রিনেই সিমুলেট করা হয়। কোনো আসল SMS বা সার্ভার যাচাইকরণ নেই।",
+        loginRoleLabel: "ভূমিকা বেছে নিন",
+        loginPhoneLabel: "মোবাইল নম্বর (১০ সংখ্যা)",
+        loginPhonePlaceholder: "১০ সংখ্যার মোবাইল নম্বর লিখুন",
+        sendOtpBtn: "ডেমো OTP পাঠান →",
+        demoOtpBannerLabel: "ডেমো OTP (সিমুলেটেড — কোনো SMS পাঠানো হয়নি):",
+        otpInputLabel: "৬ সংখ্যার ডেমো OTP লিখুন",
+        otpInputPlaceholder: "৬ সংখ্যার OTP লিখুন",
+        verifyOtpBtn: "যাচাই করে এগিয়ে যান →",
+        resendOtpBtn: "ডেমো OTP আবার পাঠান",
+        changePhoneRoleBtn: "নম্বর / ভূমিকা বদলান",
+        logoutBtn: "লগআউট",
+        signedInCustomerLabel: "গ্রাহক",
+        signedInCollectorLabel: "সংগ্রাহক",
+        authInvalidPhoneError: "অনুগ্রহ করে একটি বৈধ ১০ সংখ্যার মোবাইল নম্বর লিখুন।",
+        authOtpSentInfo: "নিচে ডেমো OTP তৈরি হয়েছে। ড্যাশবোর্ড খুলতে এটি লিখুন।",
+        authOtpRequiredError: "অনুগ্রহ করে উপরে দেখানো ৬ সংখ্যার ডেমো OTP লিখুন।",
+        authOtpInvalidError: "ভুল ডেমো OTP। উপরের কোডটি মিলিয়ে দেখুন বা আবার পাঠান।",
+        authOtpExpiredError: "OTP মেয়াদ শেষ হয়েছে। অনুগ্রহ করে নতুন OTP অনুরোধ করুন।",
+        authRoleGuardError: "এই কাজটি করতে অনুগ্রহ করে সঠিক ভূমিকায় লগইন করুন।",
+        authOwnershipError: "আপনি কেবল আপনার সাইন-ইন করা অ্যাকাউন্টের অনুরোধ পরিবর্তন করতে পারবেন।",
+        otpCountdownLabel: "OTP বাকি সময়",
+        otpExpiredTimerLabel: "মেয়াদোত্তীর্ণ"
     },
 
     ta: {
@@ -1815,7 +2013,38 @@ const translations = {
         unmatchedSavedNoEligible: "கோரிக்கை இந்தச் சாதனத்தில் சேமிக்கப்பட்டது, ஆனால் இப்போது {maxRadius} {kmUnit} சுற்றளவில் போதுமான இடவசதியுள்ள அருகிலுள்ள சேகரிப்பாளர் யாரும் இல்லை ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
         statusHintUnmatchedNoBase: "இந்தச் சாதனத்தில் சேமிக்கப்பட்டது. அருகிலுள்ள சேகரிப்பாளர் சேவை இடத்தை அமைக்கக் காத்திருக்கிறது.",
         statusHintUnmatchedNoOnline: "இந்தச் சாதனத்தில் சேமிக்கப்பட்டது. சேகரிப்பாளர்கள் உள்ளனர், ஆனால் இப்போது யாரும் ஆன்லைனில் இல்லை.",
-        statusHintUnmatchedNoEligible: "இந்தச் சாதனத்தில் சேமிக்கப்பட்டது. 1 கி.மீ.க்குள் உள்ள ஆன்லைன் சேகரிப்பாளர்களிடம் இப்போது போதிய இடமில்லை (40 கிலோ வரம்பு)."
+        statusHintUnmatchedNoEligible: "இந்தச் சாதனத்தில் சேமிக்கப்பட்டது. 1 கி.மீ.க்குள் உள்ள ஆன்லைன் சேகரிப்பாளர்களிடம் இப்போது போதிய இடமில்லை (40 கிலோ வரம்பு).",
+        addressConfirmLabel: "உள்ளிடப்பட்ட பகுதி மற்றும் அடையாளம் பிடிக்கப்பட்ட GPS இருப்பிடத்துடன் ஒத்துப்போகிறது என்பதை உறுதிப்படுத்துகிறேன்.",
+        addressConfirmNote: "வாடிக்கையாளர் உறுதிப்படுத்தல் மட்டுமே — உள்ளிடப்பட்ட உரை வரைபட முகவரிகளுடன் தானாகச் சரிபார்க்கப்படாது.",
+        addressConfirmRequiredError: "சமர்ப்பிக்கும் முன் உள்ளிடப்பட்ட பகுதி மற்றும் அடையாளம் உங்கள் GPS இருப்பிடத்துடன் பொருந்துகிறது என்பதை உறுதிப்படுத்தவும்.",
+        addressHiddenPlaceholder: "இந்த பிக்கப்பை நீங்கள் ஏற்கும் வரை முழு முகவரி மற்றும் அடையாளம் மறைக்கப்பட்டிருக்கும்",
+        statusHintPendingAllDeclined: "அருகிலுள்ள கிடைக்கக்கூடிய சேகரிப்பாளர்கள் இப்போது இந்தக் கோரிக்கையை நிராகரித்துள்ளனர். வேறு அருகிலுள்ள சேகரிப்பாளர் கிடைத்தால் இது சேமிக்கப்பட்டு திறந்திருக்கும், அல்லது நீங்கள் இதை ரத்து செய்யலாம்.",
+        assignedCollectorLabel: "ஒதுக்கப்பட்ட சேகரிப்பாளர்",
+        loginCardTag: "டெமோ உள்நுழைவு",
+        loginCardTitle: "தொலைபேசி எண்ணால் உள்நுழையவும்",
+        loginDemoNotice: "முன்-பக்க டெமோ மட்டும் — OTP இத்திரையில் உருவகப்படுத்தப்படுகிறது. உண்மையான SMS அல்லது சர்வர் சரிபார்ப்பு இல்லை.",
+        loginRoleLabel: "பங்கைத் தேர்ந்தெடுக்கவும்",
+        loginPhoneLabel: "மொபைல் எண் (10 இலக்கங்கள்)",
+        loginPhonePlaceholder: "10 இலக்க மொபைல் எண்ணை உள்ளிடவும்",
+        sendOtpBtn: "டெமோ OTP அனுப்பு →",
+        demoOtpBannerLabel: "டெமோ OTP (உருவகப்படுத்தப்பட்டது — SMS அனுப்பப்படவில்லை):",
+        otpInputLabel: "6 இலக்க டெமோ OTP உள்ளிடவும்",
+        otpInputPlaceholder: "6 இலக்க OTP உள்ளிடவும்",
+        verifyOtpBtn: "சரிபார்த்து தொடரவும் →",
+        resendOtpBtn: "டெமோ OTP மீண்டும் அனுப்பு",
+        changePhoneRoleBtn: "எண் / பங்கை மாற்று",
+        logoutBtn: "வெளியேறு",
+        signedInCustomerLabel: "வாடிக்கையாளர்",
+        signedInCollectorLabel: "சேகரிப்பாளர்",
+        authInvalidPhoneError: "செல்லுபடியாகும் 10 இலக்க மொபைல் எண்ணை உள்ளிடவும்.",
+        authOtpSentInfo: "கீழே டெமோ OTP உருவாக்கப்பட்டுள்ளது. டாஷ்போர்டை திறக்க அதை உள்ளிடவும்.",
+        authOtpRequiredError: "மேலே காட்டப்பட்டுள்ள 6 இலக்க டெமோ OTP-ஐ உள்ளிடவும்.",
+        authOtpInvalidError: "தவறான டெமோ OTP. மேலே உள்ள குறியீட்டை சரிபார்க்கவும் அல்லது மீண்டும் அனுப்பவும்.",
+        authOtpExpiredError: "OTP காலாவதியானது. புதிய OTP-ஐ கோரவும்.",
+        authRoleGuardError: "இந்த செயலை செய்ய பொருத்தமான பங்கில் உள்நுழையவும்.",
+        authOwnershipError: "உள்நுழைந்த உங்கள் கணக்கின் கோரிக்கைகளை மட்டுமே மாற்ற முடியும்.",
+        otpCountdownLabel: "OTP காலாவதி நேரம்",
+        otpExpiredTimerLabel: "காலாவதியானது"
     },
 
     te: {
@@ -2069,7 +2298,38 @@ const translations = {
         unmatchedSavedNoEligible: "అభ్యర్థన ఈ పరికరంలో సేవ్ చేయబడింది, కానీ ప్రస్తుతం {maxRadius} {kmUnit} లోపు తగినంత సామర్థ్యం ఉన్న సమీప సేకరణదారు అందుబాటులో లేరు ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
         statusHintUnmatchedNoBase: "ఈ పరికరంలో సేవ్ చేయబడింది. సమీప సేకరణదారు తమ సేవా స్థానాన్ని సెట్ చేయడానికి వేచి ఉంది.",
         statusHintUnmatchedNoOnline: "ఈ పరికరంలో సేవ్ చేయబడింది. సేకరణదారులు ఉన్నారు, కానీ ప్రస్తుతం ఎవరూ ఆన్‌లైన్‌లో లేరు.",
-        statusHintUnmatchedNoEligible: "ఈ పరికరంలో సేవ్ చేయబడింది. 1 కి.మీ లోపు ఉన్న ఆన్‌లైన్ సేకరణదారుల వద్ద ప్రస్తుతం తగినంత ఖాళీ (40 కిలోల పరిమితి) లేదు."
+        statusHintUnmatchedNoEligible: "ఈ పరికరంలో సేవ్ చేయబడింది. 1 కి.మీ లోపు ఉన్న ఆన్‌లైన్ సేకరణదారుల వద్ద ప్రస్తుతం తగినంత ఖాళీ (40 కిలోల పరిమితి) లేదు.",
+        addressConfirmLabel: "నమోదు చేసిన ప్రాంతం మరియు ల్యాండ్‌మార్క్ క్యాప్చర్ చేసిన GPS స్థానానికి సరిపోలుతున్నాయని నేను నిర్ధారిస్తున్నాను.",
+        addressConfirmNote: "కస్టమర్ నిర్ధారణ మాత్రమే — నమోదు చేసిన చిరునామా మ్యాప్‌తో స్వయంచాలకంగా తనిఖీ చేయబడదు.",
+        addressConfirmRequiredError: "సమర్పించే ముందు దయచేసి మీరు నమోదు చేసిన ప్రాంతం మరియు ల్యాండ్‌మార్క్ మీ GPS స్థానానికి సరిపోలుతున్నాయని నిర్ధారించండి.",
+        addressHiddenPlaceholder: "మీరు ఈ పికప్‌ను అంగీకరించే వరకు పూర్తి చిరునామా మరియు ల్యాండ్‌మార్క్ దాచబడతాయి",
+        statusHintPendingAllDeclined: "సమీపంలోని అందుబాటులో ఉన్న సేకరణదారులు ప్రస్తుతానికి ఈ అభ్యర్థనను తిరస్కరించారు. మరొక సమీప సేకరణదారు అందుబాటులోకి వస్తే ఇది సేవ్ చేయబడి తెరిచి ఉంటుంది, లేదా మీరు దీన్ని రద్దు చేయవచ్చు.",
+        assignedCollectorLabel: "నియమించబడిన సేకరణదారు",
+        loginCardTag: "డెమో లాగిన్",
+        loginCardTitle: "ఫోన్ నంబర్‌తో సైన్ ఇన్ చేయండి",
+        loginDemoNotice: "ఫ్రంట్‌ఎండ్ డెమో మాత్రమే — OTP ఈ స్క్రీన్‌లోనే సిమ్యులేట్ అవుతుంది. నిజమైన SMS లేదా సర్వర్ ధృవీకరణ లేదు.",
+        loginRoleLabel: "పాత్రను ఎంచుకోండి",
+        loginPhoneLabel: "మొబైల్ నంబర్ (10 అంకెలు)",
+        loginPhonePlaceholder: "10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి",
+        sendOtpBtn: "డెమో OTP పంపండి →",
+        demoOtpBannerLabel: "డెమో OTP (సిమ్యులేటెడ్ — SMS పంపబడలేదు):",
+        otpInputLabel: "6 అంకెల డెమో OTP నమోదు చేయండి",
+        otpInputPlaceholder: "6 అంకెల OTP నమోదు చేయండి",
+        verifyOtpBtn: "ధృవీకరించి కొనసాగండి →",
+        resendOtpBtn: "డెమో OTP మళ్లీ పంపండి",
+        changePhoneRoleBtn: "నంబర్ / పాత్ర మార్చండి",
+        logoutBtn: "లాగౌట్",
+        signedInCustomerLabel: "కస్టమర్",
+        signedInCollectorLabel: "సేకరణదారు",
+        authInvalidPhoneError: "దయచేసి సరైన 10 అంకెల మొబైల్ నంబర్ నమోదు చేయండి.",
+        authOtpSentInfo: "కింద డెమో OTP చూపబడింది. డ్యాష్‌బోర్డ్ తెరవడానికి దాన్ని నమోదు చేయండి.",
+        authOtpRequiredError: "దయచేసి పైన చూపిన 6 అంకెల డెమో OTP నమోదు చేయండి.",
+        authOtpInvalidError: "తప్పు డెమో OTP. పైన చూపిన కోడ్‌ను తనిఖీ చేయండి లేదా మళ్లీ పంపండి.",
+        authOtpExpiredError: "OTP గడువు ముగిసింది. దయచేసి కొత్త OTP కోసం అభ్యర్థించండి.",
+        authRoleGuardError: "ఈ చర్య చేయడానికి దయచేసి సరైన పాత్రతో లాగిన్ అవ్వండి.",
+        authOwnershipError: "మీరు సైన్ ఇన్ చేసిన ఖాతా అభ్యర్థనలను మాత్రమే మార్చగలరు.",
+        otpCountdownLabel: "OTP మిగిలిన సమయం",
+        otpExpiredTimerLabel: "గడువు ముగిసింది"
     },
 
     kn: {
@@ -2323,7 +2583,38 @@ const translations = {
         unmatchedSavedNoEligible: "ವಿನಂತಿಯನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆದರೆ ಪ್ರಸ್ತುತ {maxRadius} {kmUnit} ಒಳಗೆ ಸಾಕಷ್ಟು ಸಾಮರ್ಥ್ಯವಿರುವ ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರು ಲಭ್ಯವಿಲ್ಲ ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
         statusHintUnmatchedNoBase: "ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರು ತಮ್ಮ ಸೇವಾ ಸ್ಥಳವನ್ನು ಹೊಂದಿಸಲು ಕಾಯಲಾಗುತ್ತಿದೆ.",
         statusHintUnmatchedNoOnline: "ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. ಸಂಗ್ರಹಕಾರರಿದ್ದಾರೆ, ಆದರೆ ಪ್ರಸ್ತುತ ಯಾರೂ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿಲ್ಲ.",
-        statusHintUnmatchedNoEligible: "ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. 1 ಕಿ.ಮೀ ಒಳಗಿನ ಯಾವುದೇ ಆನ್‌ಲೈನ್ ಸಂಗ್ರಹಕಾರರಲ್ಲಿ ಪ್ರಸ್ತುತ ಸಾಕಷ್ಟು ಸ್ಥಳಾವಕಾಶ (40 ಕೆ.ಜಿ ಮಿತಿ) ಇಲ್ಲ."
+        statusHintUnmatchedNoEligible: "ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. 1 ಕಿ.ಮೀ ಒಳಗಿನ ಯಾವುದೇ ಆನ್‌ಲೈನ್ ಸಂಗ್ರಹಕಾರರಲ್ಲಿ ಪ್ರಸ್ತುತ ಸಾಕಷ್ಟು ಸ್ಥಳಾವಕಾಶ (40 ಕೆ.ಜಿ ಮಿತಿ) ಇಲ್ಲ.",
+        addressConfirmLabel: "ನಮೂದಿಸಿದ ಪ್ರದೇಶ ಮತ್ತು ಗುರುತು ಸೆರೆಹಿಡಿದ GPS ಸ್ಥಳಕ್ಕೆ ಹೊಂದಿಕೆಯಾಗುತ್ತದೆ ಎಂದು ನಾನು ದೃಢೀಕರಿಸುತ್ತೇನೆ.",
+        addressConfirmNote: "ಗ್ರಾಹಕರ ದೃಢೀಕರಣ ಮಾತ್ರ — ನಮೂದಿಸಿದ ಪಠ್ಯವನ್ನು ನಕ್ಷೆ ವಿಳಾಸಗಳೊಂದಿಗೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪರಿಶೀಲಿಸಲಾಗುವುದಿಲ್ಲ.",
+        addressConfirmRequiredError: "ಸಲ್ಲಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ನಮೂದಿಸಿದ ಪ್ರದೇಶ ಮತ್ತು ಗುರುತು ನಿಮ್ಮ GPS ಸ್ಥಳಕ್ಕೆ ಹೊಂದಿಕೆಯಾಗುತ್ತದೆ ಎಂದು ದೃಢೀಕರಿಸಿ.",
+        addressHiddenPlaceholder: "ನೀವು ಈ ಪಿಕಪ್ ಅನ್ನು ಸ್ವೀಕರಿಸುವವರೆಗೆ ಪೂರ್ಣ ವಿಳಾಸ ಮತ್ತು ಗುರುತನ್ನು ಮರೆಮಾಡಲಾಗಿದೆ",
+        statusHintPendingAllDeclined: "ಹತ್ತಿರದ ಲಭ್ಯವಿರುವ ಸಂಗ್ರಹಕಾರರು ಸದ್ಯಕ್ಕೆ ಈ ವಿನಂತಿಯನ್ನು ತಿರಸ್ಕರಿಸಿದ್ದಾರೆ. ಮತ್ತೊಬ್ಬ ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರು ಲಭ್ಯವಾದರೆ ಇದು ಉಳಿಸಲ್ಪಟ್ಟು ತೆರೆದಿರುತ್ತದೆ, ಅಥವಾ ನೀವು ಇದನ್ನು ರದ್ದುಗೊಳಿಸಬಹುದು.",
+        assignedCollectorLabel: "ನಿಯೋಜಿತ ಸಂಗ್ರಹಕಾರರು",
+        loginCardTag: "ಡೆಮೋ ಲಾಗಿನ್",
+        loginCardTitle: "ಫೋನ್ ಸಂಖ್ಯೆಯಿಂದ ಸೈನ್ ಇನ್ ಮಾಡಿ",
+        loginDemoNotice: "ಫ್ರಂಟ್‌ಎಂಡ್ ಡೆಮೋ ಮಾತ್ರ — OTP ಈ ಪರದೆಯಲ್ಲೇ ಸಿಮ್ಯುಲೇಟ್ ಆಗುತ್ತದೆ. ನಿಜವಾದ SMS ಅಥವಾ ಸರ್ವರ್ ಪರಿಶೀಲನೆ ಇಲ್ಲ.",
+        loginRoleLabel: "ಪಾತ್ರ ಆಯ್ಕೆಮಾಡಿ",
+        loginPhoneLabel: "ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (10 ಅಂಕಿಗಳು)",
+        loginPhonePlaceholder: "10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ",
+        sendOtpBtn: "ಡೆಮೋ OTP ಕಳುಹಿಸಿ →",
+        demoOtpBannerLabel: "ಡೆಮೋ OTP (ಸಿಮ್ಯುಲೇಟೆಡ್ — SMS ಕಳುಹಿಸಲಾಗಿಲ್ಲ):",
+        otpInputLabel: "6 ಅಂಕಿಯ ಡೆಮೋ OTP ನಮೂದಿಸಿ",
+        otpInputPlaceholder: "6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ",
+        verifyOtpBtn: "ಪರಿಶೀಲಿಸಿ ಮುಂದುವರಿಸಿ →",
+        resendOtpBtn: "ಡೆಮೋ OTP ಮರುಕಳುಹಿಸಿ",
+        changePhoneRoleBtn: "ಸಂಖ್ಯೆ / ಪಾತ್ರ ಬದಲಿಸಿ",
+        logoutBtn: "ಲಾಗೌಟ್",
+        signedInCustomerLabel: "ಗ್ರಾಹಕ",
+        signedInCollectorLabel: "ಸಂಗ್ರಹಕಾರ",
+        authInvalidPhoneError: "ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ.",
+        authOtpSentInfo: "ಕೆಳಗೆ ಡೆಮೋ OTP ರಚಿಸಲಾಗಿದೆ. ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ತೆರೆಯಲು ಅದನ್ನು ನಮೂದಿಸಿ.",
+        authOtpRequiredError: "ದಯವಿಟ್ಟು ಮೇಲೆ ತೋರಿಸಿರುವ 6 ಅಂಕಿಯ ಡೆಮೋ OTP ನಮೂದಿಸಿ.",
+        authOtpInvalidError: "ತಪ್ಪು ಡೆಮೋ OTP. ಮೇಲಿನ ಕೋಡ್ ಪರಿಶೀಲಿಸಿ ಅಥವಾ ಮರುಕಳುಹಿಸಿ.",
+        authOtpExpiredError: "OTP ಅವಧಿ ಮುಗಿದಿದೆ. ದಯವಿಟ್ಟು ಹೊಸ OTP ವಿನಂತಿಸಿ.",
+        authRoleGuardError: "ಈ ಕ್ರಿಯೆ ನಡೆಸಲು ದಯವಿಟ್ಟು ಸರಿಯಾದ ಪಾತ್ರದಲ್ಲಿ ಲಾಗಿನ್ ಮಾಡಿ.",
+        authOwnershipError: "ನಿಮ್ಮ ಸೈನ್-ಇನ್ ಖಾತೆಯ ವಿನಂತಿಗಳನ್ನು ಮಾತ್ರ ನೀವು ಬದಲಾಯಿಸಬಹುದು.",
+        otpCountdownLabel: "OTP ಉಳಿದ ಸಮಯ",
+        otpExpiredTimerLabel: "ಅವಧಿ ಮುಗಿದಿದೆ"
     },
 
     ml: {
@@ -2577,7 +2868,38 @@ const translations = {
         unmatchedSavedNoEligible: "അഭ്യർത്ഥന ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു, പക്ഷേ നിലവിൽ {maxRadius} {kmUnit} ചുറ്റളവിൽ ആവശ്യമായ ശേഷിയുള്ള അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ ലഭ്യമല്ല ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
         statusHintUnmatchedNoBase: "ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു. അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ സേവന സ്ഥലം സജ്ജീകരിക്കുന്നതിനായി കാത്തിരിക്കുന്നു.",
         statusHintUnmatchedNoOnline: "ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു. ശേഖരിക്കുന്നവരുണ്ട്, പക്ഷേ നിലവിൽ ആരും ഓൺലൈനിലില്ല.",
-        statusHintUnmatchedNoEligible: "ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു. 1 കി.മീ ഉള്ളിലെ ഓൺലൈൻ ശേഖരിക്കുന്നവർക്ക് നിലവിൽ മതിയായ സ്ഥലം (40 കിലോ പരിധി) ഇല്ല."
+        statusHintUnmatchedNoEligible: "ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു. 1 കി.മീ ഉള്ളിലെ ഓൺലൈൻ ശേഖരിക്കുന്നവർക്ക് നിലവിൽ മതിയായ സ്ഥലം (40 കിലോ പരിധി) ഇല്ല.",
+        addressConfirmLabel: "നൽകിയ സ്ഥലവും ലാൻഡ്‌മാർക്കും ക്യാപ്‌ചർ ചെയ്‌ത GPS ലൊക്കേഷനുമായി പൊരുത്തപ്പെടുന്നുവെന്ന് ഞാൻ സ്ഥിരീകരിക്കുന്നു.",
+        addressConfirmNote: "ഉപഭോക്തൃ സ്ഥിരീകരണം മാത്രം — നൽകിയ വിലാസം മാപ്പുമായി സ്വയമേവ പരിശോധിക്കുന്നില്ല.",
+        addressConfirmRequiredError: "സമർപ്പിക്കുന്നതിന് മുമ്പ് നൽകിയ സ്ഥലവും ലാൻഡ്‌മാർക്കും നിങ്ങളുടെ GPS ലൊക്കേഷനുമായി പൊരുത്തപ്പെടുന്നുവെന്ന് സ്ഥിരീകരിക്കുക.",
+        addressHiddenPlaceholder: "ഈ പിക്കപ്പ് നിങ്ങൾ സ്വീകരിക്കുന്നത് വരെ പൂർണ്ണ വിലാസവും ലാൻഡ്‌മാർക്കും മറച്ചിരിക്കും",
+        statusHintPendingAllDeclined: "അടുത്തുള്ള ലഭ്യമായ ശേഖരിക്കുന്നവർ തൽക്കാലം ഈ അഭ്യർത്ഥന നിരസിച്ചു. മറ്റൊരു അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ ലഭ്യമായാൽ ഇത് സേവ് ചെയ്ത് തുറന്നിരിക്കും, അല്ലെങ്കിൽ നിങ്ങൾക്ക് ഇത് റദ്ദാക്കാം.",
+        assignedCollectorLabel: "നിയോഗിച്ച ശേഖരിക്കുന്നയാൾ",
+        loginCardTag: "ഡെമോ ലോഗിൻ",
+        loginCardTitle: "ഫോൺ നമ്പർ ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക",
+        loginDemoNotice: "ഫ്രണ്ട്എൻഡ് ഡെമോ മാത്രം — OTP ഈ സ്ക്രീനിൽ സിമുലേറ്റ് ചെയ്യുന്നു. യഥാർത്ഥ SMS അല്ലെങ്കിൽ സെർവർ പരിശോധന ഇല്ല.",
+        loginRoleLabel: "റോൾ തിരഞ്ഞെടുക്കുക",
+        loginPhoneLabel: "മൊബൈൽ നമ്പർ (10 അക്കങ്ങൾ)",
+        loginPhonePlaceholder: "10 അക്ക മൊബൈൽ നമ്പർ നൽകുക",
+        sendOtpBtn: "ഡെമോ OTP അയയ്ക്കുക →",
+        demoOtpBannerLabel: "ഡെമോ OTP (സിമുലേറ്റഡ് — SMS അയച്ചിട്ടില്ല):",
+        otpInputLabel: "6 അക്ക ഡെമോ OTP നൽകുക",
+        otpInputPlaceholder: "6 അക്ക OTP നൽകുക",
+        verifyOtpBtn: "പരിശോധിച്ച് തുടരുക →",
+        resendOtpBtn: "ഡെമോ OTP വീണ്ടും അയയ്ക്കുക",
+        changePhoneRoleBtn: "നമ്പർ / റോൾ മാറ്റുക",
+        logoutBtn: "ലോഗൗട്ട്",
+        signedInCustomerLabel: "ഉപഭോക്താവ്",
+        signedInCollectorLabel: "ശേഖരിക്കുന്നയാൾ",
+        authInvalidPhoneError: "ദയവായി സാധുവായ 10 അക്ക മൊബൈൽ നമ്പർ നൽകുക.",
+        authOtpSentInfo: "താഴെ ഡെമോ OTP നൽകിയിട്ടുണ്ട്. ഡാഷ്ബോർഡ് തുറക്കാൻ അത് നൽകുക.",
+        authOtpRequiredError: "ദയവായി മുകളിൽ കാണിച്ച 6 അക്ക ഡെമോ OTP നൽകുക.",
+        authOtpInvalidError: "തെറ്റായ ഡെമോ OTP. മുകളിലുള്ള കോഡ് പരിശോധിക്കുക അല്ലെങ്കിൽ വീണ്ടും അയയ്ക്കുക.",
+        authOtpExpiredError: "OTP കാലഹരണപ്പെട്ടു. ദയവായി പുതിയ OTP അഭ്യർത്ഥിക്കുക.",
+        authRoleGuardError: "ഈ പ്രവൃത്തി ചെയ്യാൻ ദയവായി ശരിയായ റോളിൽ ലോഗിൻ ചെയ്യുക.",
+        authOwnershipError: "സൈൻ ഇൻ ചെയ്ത നിങ്ങളുടെ അക്കൗണ്ടിലെ അഭ്യർത്ഥനകൾ മാത്രമേ മാറ്റാനാകൂ.",
+        otpCountdownLabel: "OTP ശേഷിക്കുന്ന സമയം",
+        otpExpiredTimerLabel: "കാലഹരണപ്പെട്ടു"
     }
 
 };
@@ -2695,17 +3017,103 @@ function writeLegacyCollectorMirror(collector) {
 }
 
 
-function readTabActiveCollectorId() {
+function normalizePhoneNumber(rawPhone) {
+
+    const digits = String(rawPhone === null || rawPhone === undefined ? "" : rawPhone).replace(/\D+/g, "");
+    if (digits.length === 12 && digits.startsWith("91")) {
+        return digits.slice(2);
+    }
+    if (digits.length === 11 && digits.startsWith("0")) {
+        return digits.slice(1);
+    }
+    return /^\d{10}$/.test(digits) ? digits : "";
+
+}
+
+
+function readTabAuthSession() {
 
     try {
-        const sessionVal = sessionStorage.getItem(ACTIVE_COLLECTOR_KEY);
-        if (sessionVal) return sessionVal;
+        const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return null;
+        const role = parsed.role === "customer" || parsed.role === "collector" ? parsed.role : "";
+        const phone = normalizePhoneNumber(parsed.phone);
+        if (!role || !phone) return null;
+        if (role === "collector") {
+            const collectorId = String(parsed.collectorId || "").trim();
+            if (!collectorId) return null;
+            return {
+                role,
+                phone,
+                collectorId,
+                loggedInAtMs: Number(parsed.loggedInAtMs) || Date.now()
+            };
+        }
+        return {
+            role,
+            phone,
+            collectorId: null,
+            loggedInAtMs: Number(parsed.loggedInAtMs) || Date.now()
+        };
     } catch {
-        // Ignore sessionStorage read errors in restricted contexts
+        return null;
+    }
+
+}
+
+
+function writeTabAuthSession(session) {
+
+    if (!session || (session.role !== "customer" && session.role !== "collector")) return false;
+    const phone = normalizePhoneNumber(session.phone);
+    if (!phone) return false;
+
+    const payload = {
+        role: session.role,
+        phone,
+        collectorId: session.role === "collector" ? String(session.collectorId || "").trim() : null,
+        loggedInAtMs: Number(session.loggedInAtMs) || Date.now()
+    };
+    if (payload.role === "collector" && !payload.collectorId) return false;
+
+    try {
+        sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(payload));
+        return true;
+    } catch {
+        return false;
+    }
+
+}
+
+
+function clearTabAuthSession() {
+
+    try {
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+    } catch {
+        // Ignore sessionStorage errors in restricted contexts
     }
 
     try {
-        return localStorage.getItem(ACTIVE_COLLECTOR_KEY) || "";
+        sessionStorage.removeItem(ACTIVE_COLLECTOR_KEY);
+    } catch {
+        // Ignore sessionStorage errors in restricted contexts
+    }
+
+}
+
+
+function readTabActiveCollectorId() {
+
+    const authSession = readTabAuthSession();
+    if (authSession && authSession.role === "collector" && authSession.collectorId) {
+        return authSession.collectorId;
+    }
+
+    try {
+        return sessionStorage.getItem(ACTIVE_COLLECTOR_KEY) || "";
     } catch {
         return "";
     }
@@ -2716,6 +3124,10 @@ function readTabActiveCollectorId() {
 function writeTabActiveCollectorId(collectorId) {
 
     try {
+        if (!collectorId) {
+            sessionStorage.removeItem(ACTIVE_COLLECTOR_KEY);
+            return;
+        }
         sessionStorage.setItem(ACTIVE_COLLECTOR_KEY, String(collectorId));
     } catch {
         // Ignore sessionStorage write errors in restricted contexts
@@ -2730,10 +3142,12 @@ function normalizeCollectorProfile(raw, index) {
     const id = raw && raw.id ? String(raw.id).trim() : fallbackId;
     const defaultName = id === DEFAULT_COLLECTOR_ID ? "Collector 1" : `Collector ${index + 1}`;
     const name = raw && String(raw.name || "").trim() ? String(raw.name).trim() : defaultName;
+    const phone = normalizePhoneNumber(raw && raw.phone);
 
     return {
         id: id || fallbackId,
         name,
+        phone,
         online: Boolean(raw && raw.online),
         base: parseCollectorBase(raw && raw.base)
     };
@@ -2782,6 +3196,162 @@ function migrateLegacySingleCollectorData(requestsChangedOnly) {
 }
 
 
+function migrateLegacyCustomerOwnership(customerPhone) {
+
+    const normalizedPhone = normalizePhoneNumber(customerPhone);
+    if (!normalizedPhone) return false;
+
+    try {
+        if (localStorage.getItem(LEGACY_CUSTOMER_MIGRATED_KEY) === "true") {
+            return false;
+        }
+
+        const rawRequests = localStorage.getItem(STORAGE_KEY);
+        if (rawRequests === null || rawRequests.trim() === "") {
+            localStorage.setItem(LEGACY_CUSTOMER_MIGRATED_KEY, "true");
+            return false;
+        }
+
+        let parsedRaw = null;
+        try {
+            parsedRaw = JSON.parse(rawRequests);
+        } catch {
+            return false;
+        }
+        if (!Array.isArray(parsedRaw)) {
+            return false;
+        }
+
+        const hasUnlinked = parsedRaw.some(
+            req => req && typeof req === "object" && !normalizePhoneNumber(req.customerPhone)
+        );
+        if (!hasUnlinked) {
+            localStorage.setItem(LEGACY_CUSTOMER_MIGRATED_KEY, "true");
+            return false;
+        }
+
+        let existingBackupValid = false;
+        try {
+            const existingBackup = localStorage.getItem(LEGACY_CUSTOMER_BACKUP_KEY);
+            if (existingBackup !== null && existingBackup.trim() !== "") {
+                const parsedBackup = JSON.parse(existingBackup);
+                existingBackupValid = Array.isArray(parsedBackup);
+            }
+        } catch {
+            existingBackupValid = false;
+        }
+
+        if (!existingBackupValid) {
+            localStorage.setItem(LEGACY_CUSTOMER_BACKUP_KEY, rawRequests);
+        }
+
+        const verifiedBackup = localStorage.getItem(LEGACY_CUSTOMER_BACKUP_KEY);
+        let verifiedParsed = null;
+        if (verifiedBackup !== null && verifiedBackup.trim() !== "") {
+            try {
+                verifiedParsed = JSON.parse(verifiedBackup);
+            } catch {
+                verifiedParsed = null;
+            }
+        }
+
+        if (
+            !Array.isArray(verifiedParsed) ||
+            (!existingBackupValid && verifiedBackup !== rawRequests)
+        ) {
+            return false;
+        }
+
+        let changed = false;
+        const nextRequests = parsedRaw.map(req => {
+            if (!req || typeof req !== "object") return req;
+            if (normalizePhoneNumber(req.customerPhone)) return req;
+            changed = true;
+            return { ...req, customerPhone: normalizedPhone };
+        });
+
+        if (changed) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(nextRequests));
+            lastMigratedRequestsRaw = localStorage.getItem(STORAGE_KEY) || "";
+        }
+        localStorage.setItem(LEGACY_CUSTOMER_MIGRATED_KEY, "true");
+        return changed;
+    } catch {
+        return false;
+    }
+
+}
+
+
+function hasCollectorProfileActivity(collector, requests, trips) {
+
+    if (!collector || !collector.id) return true;
+    if (Boolean(collector.online) || Boolean(parseCollectorBase(collector.base))) {
+        return true;
+    }
+
+    const colId = String(collector.id);
+    const hasRequest = (Array.isArray(requests) ? requests : []).some(req =>
+        req &&
+        (
+            String(req.collectorId || "") === colId ||
+            (Array.isArray(req.rejectedBy) && req.rejectedBy.includes(colId))
+        )
+    );
+    if (hasRequest) return true;
+
+    return (Array.isArray(trips) ? trips : []).some(
+        trip => trip && String(trip.collectorId || "") === colId
+    );
+
+}
+
+
+function resolveOrCreateCollectorByPhone(phone) {
+
+    const normalizedPhone = normalizePhoneNumber(phone);
+    if (!normalizedPhone) return null;
+
+    const collectors = getCollectors();
+    const existingBound = collectors.find(col => normalizePhoneNumber(col.phone) === normalizedPhone);
+    if (existingBound) {
+        return existingBound;
+    }
+
+    const requests = getRequests();
+    const trips = getTrips();
+    const emptyUnclaimedIndex = collectors.findIndex(
+        col => !normalizePhoneNumber(col.phone) && !hasCollectorProfileActivity(col, requests, trips)
+    );
+    if (emptyUnclaimedIndex >= 0) {
+        let boundCollector = null;
+        const nextCollectors = collectors.map((col, idx) => {
+            if (idx !== emptyUnclaimedIndex) return col;
+            boundCollector = { ...col, phone: normalizedPhone };
+            return boundCollector;
+        });
+        saveCollectors(nextCollectors);
+        return boundCollector;
+    }
+
+    let nextIndex = collectors.length + 1;
+    while (collectors.some(col => normalizeArea(col.name) === normalizeArea(`Collector ${nextIndex}`))) {
+        nextIndex += 1;
+    }
+
+    const newCollector = {
+        id: "collector_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        name: `Collector ${nextIndex}`,
+        phone: normalizedPhone,
+        online: false,
+        base: null
+    };
+    saveCollectors(collectors.concat(newCollector));
+    return newCollector;
+
+}
+
+
 function ensureCollectorsMigrated(forceMigration) {
 
     let existing = null;
@@ -2805,12 +3375,14 @@ function ensureCollectorsMigrated(forceMigration) {
             {
                 id: DEFAULT_COLLECTOR_ID,
                 name: "Collector 1",
+                phone: "",
                 online: legacyOnline,
                 base: legacyBase
             },
             {
                 id: "collector_2",
                 name: "Collector 2",
+                phone: "",
                 online: false,
                 base: null
             }
@@ -2819,10 +3391,18 @@ function ensureCollectorsMigrated(forceMigration) {
         justCreatedCollectors = true;
     }
 
-    const storedTabActive = readTabActiveCollectorId() || activeCollectorId;
-    const validActive = existing.some(col => col.id === storedTabActive) ? storedTabActive : existing[0].id;
-    activeCollectorId = validActive;
-    writeTabActiveCollectorId(validActive);
+    const authSession = readTabAuthSession();
+    if (authSession && authSession.role === "collector" && authSession.collectorId) {
+        const validActive = existing.some(col => col.id === authSession.collectorId)
+            ? authSession.collectorId
+            : "";
+        activeCollectorId = validActive;
+        if (validActive) {
+            writeTabActiveCollectorId(validActive);
+        }
+    } else {
+        activeCollectorId = "";
+    }
 
     let rawRequests = "";
     let rawTrips = "";
@@ -2865,10 +3445,21 @@ function getCollectors() {
 
 function getActiveCollectorId() {
 
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "collector" || !authSession.collectorId) {
+        activeCollectorId = "";
+        return "";
+    }
+
     const collectors = getCollectors();
-    const stored = readTabActiveCollectorId() || activeCollectorId;
-    const found = collectors.find(col => col.id === stored) || collectors[0];
-    activeCollectorId = found ? found.id : DEFAULT_COLLECTOR_ID;
+    const found = collectors.find(col => col.id === authSession.collectorId);
+    if (!found) {
+        activeCollectorId = "";
+        return "";
+    }
+
+    activeCollectorId = found.id;
+    writeTabActiveCollectorId(found.id);
     return activeCollectorId;
 
 }
@@ -2878,7 +3469,8 @@ function getActiveCollector() {
 
     const collectors = getCollectors();
     const currentId = getActiveCollectorId();
-    return collectors.find(col => col.id === currentId) || collectors[0] || null;
+    if (!currentId) return null;
+    return collectors.find(col => col.id === currentId) || null;
 
 }
 
@@ -2895,6 +3487,577 @@ function setActiveCollectorId(collectorId) {
     collectorOnline = Boolean(target.online);
     collectorBase = parseCollectorBase(target.base);
     return target;
+
+}
+
+
+function setAuthFeedback(stateKey, isError) {
+
+    const feedbackEl = document.getElementById("auth-feedback");
+    if (!feedbackEl) return;
+
+    const languageText = getLanguageText();
+    if (!stateKey) {
+        feedbackEl.textContent = "";
+        delete feedbackEl.dataset.state;
+        return;
+    }
+
+    feedbackEl.style.color = isError ? "#B23A32" : "#176B3A";
+    feedbackEl.dataset.state = stateKey;
+    feedbackEl.textContent = languageText[stateKey] || "";
+
+}
+
+
+function formatOtpCountdown(seconds) {
+
+    const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+    const mins = String(Math.floor(safe / 60)).padStart(2, "0");
+    const secs = String(safe % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+
+}
+
+
+function readPendingOtpStorage() {
+
+    try {
+        const raw = sessionStorage.getItem(DEMO_OTP_PENDING_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return null;
+        const role = parsed.role === "customer" || parsed.role === "collector" ? parsed.role : "";
+        const phone = normalizePhoneNumber(parsed.phone);
+        const otpCode = /^\d{6}$/.test(String(parsed.otpCode || "")) ? String(parsed.otpCode) : "";
+        const expiresAtMs = Number(parsed.expiresAtMs);
+        if (!role || !phone || !otpCode || !Number.isFinite(expiresAtMs) || expiresAtMs <= 0) {
+            return null;
+        }
+        return { role, phone, otpCode, expiresAtMs };
+    } catch {
+        return null;
+    }
+
+}
+
+
+function writePendingOtpStorage(state) {
+
+    if (!state || !state.otpCode || !state.phone || !state.expiresAtMs) return;
+    const role = state.role === "collector" ? "collector" : "customer";
+
+    try {
+        sessionStorage.setItem(
+            DEMO_OTP_PENDING_KEY,
+            JSON.stringify({
+                role,
+                phone: state.phone,
+                otpCode: state.otpCode,
+                expiresAtMs: state.expiresAtMs
+            })
+        );
+    } catch {
+        // Ignore sessionStorage write errors in restricted contexts
+    }
+
+}
+
+
+function clearPendingOtpStorage() {
+
+    try {
+        sessionStorage.removeItem(DEMO_OTP_PENDING_KEY);
+    } catch {
+        // Ignore sessionStorage remove errors in restricted contexts
+    }
+
+}
+
+
+function stopDemoOtpCountdown() {
+
+    if (demoOtpCountdownIntervalId !== null) {
+        clearInterval(demoOtpCountdownIntervalId);
+        demoOtpCountdownIntervalId = null;
+    }
+
+}
+
+
+function getPendingOtpRemainingSeconds() {
+
+    if (!pendingAuthState.otpCode || !pendingAuthState.expiresAtMs) return 0;
+    const remainingMs = pendingAuthState.expiresAtMs - Date.now();
+    if (remainingMs <= 0) return 0;
+    return Math.min(Math.ceil(DEMO_OTP_TTL_MS / 1000), Math.ceil(remainingMs / 1000));
+
+}
+
+
+function syncDemoOtpCountdownUi() {
+
+    const countdownEl = document.getElementById("demo-otp-countdown");
+    const bannerEl = document.getElementById("demo-otp-banner");
+    const verifyBtn = document.getElementById("verify-otp-btn");
+    const resendBtn = document.getElementById("resend-otp-btn");
+
+    if (!pendingAuthState.otpCode || !pendingAuthState.expiresAtMs) {
+        if (countdownEl) {
+            countdownEl.innerHTML = "";
+            countdownEl.classList.remove("expired");
+        }
+        if (bannerEl) bannerEl.classList.remove("expired");
+        if (verifyBtn) verifyBtn.disabled = false;
+        return;
+    }
+
+    const languageText = getLanguageText();
+    const remainingSec = getPendingOtpRemainingSeconds();
+    const isExpired = remainingSec <= 0;
+
+    if (countdownEl) {
+        countdownEl.classList.toggle("expired", isExpired);
+        const timerText = isExpired
+            ? `00:00 • ${languageText.otpExpiredTimerLabel}`
+            : formatOtpCountdown(remainingSec);
+        countdownEl.innerHTML = `<span>${escapeHtml(languageText.otpCountdownLabel)}</span><span class="demo-otp-timer-pill">${escapeHtml(timerText)}</span>`;
+    }
+
+    if (bannerEl) {
+        bannerEl.classList.toggle("expired", isExpired);
+    }
+
+    if (verifyBtn) {
+        verifyBtn.disabled = isExpired;
+    }
+
+    if (resendBtn) {
+        resendBtn.disabled = false;
+    }
+
+    if (isExpired) {
+        stopDemoOtpCountdown();
+        setAuthFeedback("authOtpExpiredError", true);
+    }
+
+}
+
+
+function startDemoOtpCountdown() {
+
+    stopDemoOtpCountdown();
+    syncDemoOtpCountdownUi();
+    if (getPendingOtpRemainingSeconds() > 0) {
+        demoOtpCountdownIntervalId = setInterval(syncDemoOtpCountdownUi, 1000);
+    }
+
+}
+
+
+function restorePendingDemoOtpUi() {
+
+    const saved = readPendingOtpStorage();
+    if (!saved) return;
+
+    pendingAuthState.role = saved.role;
+    pendingAuthState.phone = saved.phone;
+    pendingAuthState.otpCode = saved.otpCode;
+    pendingAuthState.expiresAtMs = saved.expiresAtMs;
+
+    const customerBtn = document.getElementById("role-btn-customer");
+    const collectorBtn = document.getElementById("role-btn-collector");
+    if (customerBtn) customerBtn.classList.toggle("active", saved.role === "customer");
+    if (collectorBtn) collectorBtn.classList.toggle("active", saved.role === "collector");
+
+    const phoneInput = document.getElementById("auth-phone-input");
+    const phoneStep = document.getElementById("auth-phone-step");
+    const otpStep = document.getElementById("auth-otp-step");
+
+    if (phoneInput) phoneInput.value = saved.phone;
+    if (phoneStep) phoneStep.style.display = "none";
+    if (otpStep) otpStep.style.display = "flex";
+
+    renderDemoOtpBanner();
+    if (getPendingOtpRemainingSeconds() > 0) {
+        setAuthFeedback("authOtpSentInfo", false);
+        startDemoOtpCountdown();
+    } else {
+        syncDemoOtpCountdownUi();
+    }
+
+}
+
+
+function renderDemoOtpBanner() {
+
+    const bannerEl = document.getElementById("demo-otp-banner");
+    if (!bannerEl) return;
+
+    if (!pendingAuthState.otpCode) {
+        bannerEl.innerHTML = "";
+        bannerEl.classList.remove("expired");
+        return;
+    }
+
+    const languageText = getLanguageText();
+    bannerEl.innerHTML = `<span>${escapeHtml(languageText.demoOtpBannerLabel)}</span><span class="demo-otp-code">${escapeHtml(pendingAuthState.otpCode)}</span>`;
+
+}
+
+
+function syncAuthLanguage() {
+
+    const languageText = getLanguageText();
+    const feedbackEl = document.getElementById("auth-feedback");
+    if (feedbackEl && feedbackEl.dataset.state && languageText[feedbackEl.dataset.state]) {
+        feedbackEl.textContent = languageText[feedbackEl.dataset.state];
+    }
+    renderDemoOtpBanner();
+    syncDemoOtpCountdownUi();
+    syncSessionBadges();
+
+}
+
+
+function syncSessionBadges() {
+
+    const authSession = readTabAuthSession();
+    const languageText = getLanguageText();
+    const customerBadge = document.getElementById("customer-session-badge");
+    const collectorBadge = document.getElementById("collector-session-badge");
+
+    if (customerBadge) {
+        if (authSession && authSession.role === "customer") {
+            customerBadge.textContent = `🏡 ${languageText.signedInCustomerLabel} • +91 ${authSession.phone}`;
+        } else {
+            customerBadge.textContent = "";
+        }
+    }
+
+    if (collectorBadge) {
+        if (authSession && authSession.role === "collector") {
+            const colName = getCollectorNameById(authSession.collectorId) || languageText.signedInCollectorLabel;
+            collectorBadge.textContent = `🚛 ${colName} • +91 ${authSession.phone}`;
+        } else {
+            collectorBadge.textContent = "";
+        }
+    }
+
+}
+
+
+function syncViewWithSession() {
+
+    const authSession = readTabAuthSession();
+    const landingSections = document.querySelectorAll("main > section:not(.dashboard)");
+    const customerDash = document.getElementById("customer-dashboard");
+    const collectorDash = document.getElementById("collector-dashboard");
+    const footer = document.querySelector("footer");
+
+    if (authSession && authSession.role === "customer") {
+        landingSections.forEach(section => {
+            section.style.display = "none";
+        });
+        if (customerDash) customerDash.style.display = "block";
+        if (collectorDash) collectorDash.style.display = "none";
+        if (footer) footer.style.display = "none";
+        syncSessionBadges();
+        return;
+    }
+
+    if (authSession && authSession.role === "collector") {
+        landingSections.forEach(section => {
+            section.style.display = "none";
+        });
+        if (customerDash) customerDash.style.display = "none";
+        if (collectorDash) collectorDash.style.display = "block";
+        if (footer) footer.style.display = "none";
+        syncSessionBadges();
+        return;
+    }
+
+    landingSections.forEach(section => {
+        section.style.display = "";
+    });
+    if (customerDash) customerDash.style.display = "none";
+    if (collectorDash) collectorDash.style.display = "none";
+    if (footer) footer.style.display = "block";
+    syncSessionBadges();
+
+}
+
+
+function requireCustomerSession() {
+
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "customer" || !authSession.phone) {
+        syncViewWithSession();
+        setAuthFeedback("authRoleGuardError", true);
+        return null;
+    }
+    return authSession;
+
+}
+
+
+function requireCollectorSession() {
+
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "collector" || !authSession.collectorId) {
+        closeCompletePickupModal();
+        syncViewWithSession();
+        setAuthFeedback("authRoleGuardError", true);
+        return null;
+    }
+
+    const collectors = getCollectors();
+    const matched = collectors.find(col => col.id === authSession.collectorId);
+    if (!matched) {
+        clearTabAuthSession();
+        activeCollectorId = "";
+        collectorOnline = false;
+        collectorBase = null;
+        closeCompletePickupModal();
+        syncViewWithSession();
+        setAuthFeedback("authRoleGuardError", true);
+        return null;
+    }
+
+    setActiveCollectorId(matched.id);
+    return authSession;
+
+}
+
+
+function selectLoginRole(role) {
+
+    if (role !== "customer" && role !== "collector") return;
+    pendingAuthState.role = role;
+
+    const customerBtn = document.getElementById("role-btn-customer");
+    const collectorBtn = document.getElementById("role-btn-collector");
+    if (customerBtn) customerBtn.classList.toggle("active", role === "customer");
+    if (collectorBtn) collectorBtn.classList.toggle("active", role === "collector");
+
+    if (pendingAuthState.otpCode) {
+        resetDemoOtpStep(false);
+    } else {
+        setAuthFeedback(null, false);
+    }
+
+}
+
+
+function resetDemoOtpStep(clearPhone) {
+
+    stopDemoOtpCountdown();
+    clearPendingOtpStorage();
+
+    pendingAuthState.phone = "";
+    pendingAuthState.otpCode = "";
+    pendingAuthState.expiresAtMs = 0;
+
+    const phoneStep = document.getElementById("auth-phone-step");
+    const otpStep = document.getElementById("auth-otp-step");
+    const phoneInput = document.getElementById("auth-phone-input");
+    const otpInput = document.getElementById("auth-otp-input");
+    const verifyBtn = document.getElementById("verify-otp-btn");
+
+    if (otpInput) otpInput.value = "";
+    if (clearPhone && phoneInput) phoneInput.value = "";
+    if (verifyBtn) verifyBtn.disabled = false;
+    if (otpStep) otpStep.style.display = "none";
+    if (phoneStep) phoneStep.style.display = "flex";
+
+    renderDemoOtpBanner();
+    syncDemoOtpCountdownUi();
+    setAuthFeedback(null, false);
+
+}
+
+
+function sendDemoOtp(isResend) {
+
+    const phoneInput = document.getElementById("auth-phone-input");
+    const phoneSource = isResend && pendingAuthState.phone
+        ? pendingAuthState.phone
+        : (phoneInput ? phoneInput.value : "");
+    const normalizedPhone = normalizePhoneNumber(phoneSource);
+
+    if (!normalizedPhone) {
+        setAuthFeedback("authInvalidPhoneError", true);
+        if (phoneInput) phoneInput.focus();
+        return;
+    }
+
+    if (phoneInput) {
+        phoneInput.value = normalizedPhone;
+    }
+
+    stopDemoOtpCountdown();
+    pendingAuthState.phone = normalizedPhone;
+    pendingAuthState.otpCode = String(Math.floor(100000 + Math.random() * 900000));
+    pendingAuthState.expiresAtMs = Date.now() + DEMO_OTP_TTL_MS;
+    writePendingOtpStorage(pendingAuthState);
+
+    const phoneStep = document.getElementById("auth-phone-step");
+    const otpStep = document.getElementById("auth-otp-step");
+    const otpInput = document.getElementById("auth-otp-input");
+    const verifyBtn = document.getElementById("verify-otp-btn");
+
+    if (verifyBtn) verifyBtn.disabled = false;
+    if (phoneStep) phoneStep.style.display = "none";
+    if (otpStep) otpStep.style.display = "flex";
+    if (otpInput) {
+        otpInput.value = "";
+        otpInput.focus();
+    }
+
+    renderDemoOtpBanner();
+    setAuthFeedback("authOtpSentInfo", false);
+    startDemoOtpCountdown();
+
+}
+
+
+function verifyDemoOtp() {
+
+    if (!pendingAuthState.otpCode || !pendingAuthState.phone) {
+        resetDemoOtpStep(false);
+        return;
+    }
+
+    if (Date.now() >= pendingAuthState.expiresAtMs || getPendingOtpRemainingSeconds() <= 0) {
+        syncDemoOtpCountdownUi();
+        return;
+    }
+
+    const otpInput = document.getElementById("auth-otp-input");
+    const enteredOtp = String(otpInput ? otpInput.value : "").replace(/\D+/g, "");
+
+    if (!enteredOtp) {
+        setAuthFeedback("authOtpRequiredError", true);
+        if (otpInput) otpInput.focus();
+        return;
+    }
+
+    if (enteredOtp !== pendingAuthState.otpCode) {
+        setAuthFeedback("authOtpInvalidError", true);
+        if (otpInput) otpInput.focus();
+        return;
+    }
+
+    const verifiedRole = pendingAuthState.role === "collector" ? "collector" : "customer";
+    const verifiedPhone = pendingAuthState.phone;
+
+    selectedPoolIds.clear();
+    isEditingCollectorBase = false;
+    pendingCollectorCoords = null;
+    pendingCustomerCoords = null;
+    closeCompletePickupModal();
+    setCollectorFeedback("", false);
+    clearTransientDashboardForms();
+
+    if (verifiedRole === "customer") {
+        clearTabAuthSession();
+        activeCollectorId = "";
+        collectorOnline = false;
+        collectorBase = null;
+        migrateLegacyCustomerOwnership(verifiedPhone);
+        writeTabAuthSession({
+            role: "customer",
+            phone: verifiedPhone,
+            collectorId: null,
+            loggedInAtMs: Date.now()
+        });
+    } else {
+        const collector = resolveOrCreateCollectorByPhone(verifiedPhone);
+        if (!collector) {
+            setAuthFeedback("authInvalidPhoneError", true);
+            return;
+        }
+        writeTabAuthSession({
+            role: "collector",
+            phone: verifiedPhone,
+            collectorId: collector.id,
+            loggedInAtMs: Date.now()
+        });
+        setActiveCollectorId(collector.id);
+        recheckUnmatchedRequests();
+    }
+
+    resetDemoOtpStep(true);
+    syncViewWithSession();
+    refreshAllDashboards();
+
+}
+
+
+function clearTransientDashboardForms() {
+
+    resetMaterialRows();
+
+    const locationInput = document.getElementById("location");
+    if (locationInput) locationInput.value = "";
+
+    const landmarkInput = document.getElementById("landmark");
+    if (landmarkInput) landmarkInput.value = "";
+
+    const addressConfirmCheckbox = document.getElementById("customer-address-confirm");
+    if (addressConfirmCheckbox) addressConfirmCheckbox.checked = false;
+
+    const collectorBaseLabel = document.getElementById("collector-base-label");
+    if (collectorBaseLabel) collectorBaseLabel.value = "";
+
+    const historyFilter = document.getElementById("history-payment-filter");
+    if (historyFilter) historyFilter.value = "all";
+
+    const pooledTripBar = document.getElementById("pooled-trip-bar");
+    if (pooledTripBar) pooledTripBar.style.display = "none";
+
+    const requestMessage = document.getElementById("request-message");
+    if (requestMessage) {
+        requestMessage.textContent = "";
+        delete requestMessage.dataset.state;
+        delete requestMessage.dataset.lastEstimatedPrice;
+        delete requestMessage.dataset.lastTotalWeight;
+        delete requestMessage.dataset.distanceKm;
+    }
+
+    const customerGpsStatus = document.getElementById("customer-gps-status");
+    if (customerGpsStatus) {
+        customerGpsStatus.textContent = "";
+        delete customerGpsStatus.dataset.state;
+    }
+
+    const baseStatus = document.getElementById("collector-base-status");
+    if (baseStatus) {
+        baseStatus.textContent = "";
+        delete baseStatus.dataset.state;
+    }
+
+}
+
+
+function logoutUser() {
+
+    clearTabAuthSession();
+    activeCollectorId = "";
+    collectorOnline = false;
+    collectorBase = null;
+    isEditingCollectorBase = false;
+    pendingCollectorCoords = null;
+    pendingCustomerCoords = null;
+    selectedPoolIds.clear();
+    closeCompletePickupModal();
+    setCollectorFeedback("", false);
+    clearTransientDashboardForms();
+
+    resetDemoOtpStep(true);
+    selectLoginRole("customer");
+    syncViewWithSession();
+    refreshAllDashboards();
 
 }
 
@@ -2927,15 +4090,79 @@ function isRejectedByCollector(req, collectorId) {
 }
 
 
+// Interface-level privacy helper only: browser LocalStorage remains locally inspectable.
+function isAddressVisibleToCollector(req, collectorId) {
+
+    if (!req) return false;
+    if (req.status !== "accepted" && req.status !== "completed") {
+        return false;
+    }
+
+    const explicitCollectorId = req.collectorId;
+    if (
+        explicitCollectorId === null ||
+        explicitCollectorId === undefined ||
+        String(explicitCollectorId).trim() === ""
+    ) {
+        return false;
+    }
+
+    const targetId = collectorId === undefined ? getActiveCollectorId() : collectorId;
+    if (
+        targetId === null ||
+        targetId === undefined ||
+        String(targetId).trim() === ""
+    ) {
+        return false;
+    }
+
+    if (String(explicitCollectorId) !== String(targetId)) {
+        return false;
+    }
+
+    return !isRejectedByCollector(req, String(targetId));
+
+}
+
+
+function isExplicitlyAssignedToCollector(record, collectorId) {
+
+    if (!record) return false;
+
+    const explicitCollectorId = record.collectorId;
+    if (
+        explicitCollectorId === null ||
+        explicitCollectorId === undefined ||
+        String(explicitCollectorId).trim() === ""
+    ) {
+        return false;
+    }
+
+    const targetId = collectorId === undefined ? getActiveCollectorId() : collectorId;
+    if (
+        targetId === null ||
+        targetId === undefined ||
+        String(targetId).trim() === ""
+    ) {
+        return false;
+    }
+
+    return String(explicitCollectorId) === String(targetId);
+
+}
+
+
 function loadCollectorOnline(collectorId) {
 
     const targetId = collectorId || getActiveCollectorId();
+    if (!targetId) return false;
+
     const collectors = getCollectors();
     const target = collectors.find(col => col.id === targetId);
     if (target) {
         return Boolean(target.online);
     }
-    if (!collectorId || targetId === DEFAULT_COLLECTOR_ID) {
+    if (targetId === DEFAULT_COLLECTOR_ID) {
         return readLegacyCollectorOnline();
     }
     return false;
@@ -2945,8 +4172,10 @@ function loadCollectorOnline(collectorId) {
 
 function saveCollectorOnline(status) {
 
-    const collectors = getCollectors();
     const currentId = getActiveCollectorId();
+    if (!currentId) return;
+
+    const collectors = getCollectors();
     const nextOnline = Boolean(status);
     let updatedCollector = null;
 
@@ -3020,12 +4249,14 @@ function calculateDistanceKm(lat1, lng1, lat2, lng2) {
 function loadCollectorBase(collectorId) {
 
     const targetId = collectorId || getActiveCollectorId();
+    if (!targetId) return null;
+
     const collectors = getCollectors();
     const target = collectors.find(col => col.id === targetId);
     if (target) {
         return parseCollectorBase(target.base);
     }
-    if (!collectorId || targetId === DEFAULT_COLLECTOR_ID) {
+    if (targetId === DEFAULT_COLLECTOR_ID) {
         return readLegacyCollectorBase();
     }
     return null;
@@ -3035,9 +4266,11 @@ function loadCollectorBase(collectorId) {
 
 function saveCollectorBase(base) {
 
+    const currentId = getActiveCollectorId();
+    if (!currentId) return;
+
     const cleanBase = parseCollectorBase(base);
     const collectors = getCollectors();
-    const currentId = getActiveCollectorId();
     let updatedCollector = null;
 
     const nextCollectors = collectors.map(col => {
@@ -3246,7 +4479,7 @@ function evaluateCustomerRequestMatching(coordsOrRecord, reqWeight, requestsInpu
         return { matched: false, reason: "noSavedCollectorBase", eligibleCollectors: [] };
     }
 
-    const anyOnline = collectors.some(col => loadCollectorOnline(col.id));
+    const anyOnline = withSavedBase.some(col => loadCollectorOnline(col.id));
     if (!anyOnline) {
         return { matched: false, reason: "noOnlineCollectors", eligibleCollectors: [] };
     }
@@ -3543,7 +4776,7 @@ function calculateCollectorEarningsStats(requests, collectorId) {
     let unverifiedCount = 0;
 
     (Array.isArray(requests) ? requests : []).forEach(req => {
-        if (!req || req.status !== "completed" || getAssignedCollectorId(req) !== targetCollectorId) return;
+        if (!req || req.status !== "completed" || !isExplicitlyAssignedToCollector(req, targetCollectorId)) return;
         totalCompletedCount += 1;
 
         if (!isVerifiedCompletedPickup(req)) {
@@ -3721,140 +4954,6 @@ function syncAvailabilityButton() {
 }
 
 
-function setCollectorProfileFeedback(stateKey, isError) {
-
-    const el = document.getElementById("collector-profile-feedback");
-    if (!el) return;
-
-    const languageText = getLanguageText();
-    if (!stateKey) {
-        el.textContent = "";
-        delete el.dataset.state;
-        return;
-    }
-
-    el.style.color = isError ? "#B23A32" : "#176B3A";
-    el.dataset.state = stateKey;
-    el.textContent = languageText[stateKey] || "";
-
-}
-
-
-function syncCollectorProfileUi() {
-
-    const select = document.getElementById("collector-profile-select");
-    const feedback = document.getElementById("collector-profile-feedback");
-    const languageText = getLanguageText();
-    const collectors = getCollectors();
-    const currentId = getActiveCollectorId();
-
-    if (select) {
-        const onlineLabel = languageText.collectorOnlineShort || "Online";
-        const offlineLabel = languageText.collectorOfflineShort || "Offline";
-        select.innerHTML = collectors
-            .map(col => {
-                const statusWord = col.online ? onlineLabel : offlineLabel;
-                const safeId = escapeHtml(col.id);
-                const label = `${col.name} (${statusWord})`;
-                return `<option value="${safeId}">${escapeHtml(label)}</option>`;
-            })
-            .join("");
-        select.value = currentId;
-    }
-
-    if (feedback && feedback.dataset.state && languageText[feedback.dataset.state]) {
-        feedback.textContent = languageText[feedback.dataset.state];
-    }
-
-}
-
-
-function switchCollectorProfile(collectorId) {
-
-    const switched = setActiveCollectorId(collectorId);
-    if (!switched) return;
-
-    selectedPoolIds.clear();
-    isEditingCollectorBase = false;
-    pendingCollectorCoords = null;
-    closeCompletePickupModal();
-    setCollectorFeedback("", false);
-    setCollectorProfileFeedback(null, false);
-
-    const baseStatus = document.getElementById("collector-base-status");
-    if (baseStatus) {
-        baseStatus.textContent = "";
-        delete baseStatus.dataset.state;
-    }
-
-    const baseInput = document.getElementById("collector-base-label");
-    if (baseInput) {
-        baseInput.value = switched.base && switched.base.label ? switched.base.label : "";
-    }
-
-    refreshAllDashboards();
-
-}
-
-
-function openAddCollectorForm() {
-
-    const form = document.getElementById("add-collector-form");
-    const input = document.getElementById("new-collector-name");
-    setCollectorProfileFeedback(null, false);
-
-    if (form) form.style.display = "flex";
-    if (input) {
-        input.value = "";
-        input.focus();
-    }
-
-}
-
-
-function closeAddCollectorForm() {
-
-    const form = document.getElementById("add-collector-form");
-    const input = document.getElementById("new-collector-name");
-    if (form) form.style.display = "none";
-    if (input) input.value = "";
-
-}
-
-
-function createCollectorProfileFromInput() {
-
-    const input = document.getElementById("new-collector-name");
-    const rawName = String(input ? input.value : "").trim().replace(/\s+/g, " ");
-
-    if (!rawName) {
-        setCollectorProfileFeedback("collectorProfileNameRequired", true);
-        return;
-    }
-
-    const collectors = getCollectors();
-    const duplicate = collectors.some(col => normalizeArea(col.name) === normalizeArea(rawName));
-    if (duplicate) {
-        setCollectorProfileFeedback("collectorProfileDuplicate", true);
-        return;
-    }
-
-    const newCollector = {
-        id: "collector_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
-        name: rawName,
-        online: false,
-        base: null
-    };
-
-    const nextCollectors = collectors.concat(newCollector);
-    saveCollectors(nextCollectors);
-    closeAddCollectorForm();
-    switchCollectorProfile(newCollector.id);
-    setCollectorProfileFeedback("collectorProfileAdded", false);
-
-}
-
-
 function createMaterialRowHtml(languageText) {
 
     return `
@@ -3891,6 +4990,8 @@ function syncMaterialRowButtons() {
 
 function addMaterialRow() {
 
+    if (!requireCustomerSession()) return;
+
     const container = document.getElementById("material-rows");
     if (!container) return;
 
@@ -3903,6 +5004,8 @@ function addMaterialRow() {
 
 
 function removeMaterialRow(button) {
+
+    if (!requireCustomerSession()) return;
 
     const container = document.getElementById("material-rows");
     if (!container) return;
@@ -4019,7 +5122,9 @@ function updatePayoutPreview() {
 }
 
 
-function getCustomerStatusHint(req, languageText) {
+function getCustomerStatusHint(req, languageText, options) {
+
+    const opts = options || {};
 
     if (req.status === "unmatched") {
         if (req.matchReason === "noSavedCollectorBase") {
@@ -4031,11 +5136,21 @@ function getCustomerStatusHint(req, languageText) {
         return languageText.statusHintUnmatchedNoEligible;
     }
 
+    if (req.status === "pending" && opts.allEligibleDeclined) {
+        return languageText.statusHintPendingAllDeclined;
+    }
+
     if (req.status === "accepted") {
+        const collectorName = !req.tripId && req.collectorId ? getCollectorNameById(req.collectorId) : "";
+        const collectorTag = collectorName ? `${languageText.assignedCollectorLabel}: ${collectorName}` : "";
         if (isPickupStarted(req)) {
-            return `${languageText.statusHintAccepted} (${languageText.pickupStartedLabel})`;
+            return collectorTag
+                ? `${languageText.statusHintAccepted} (${collectorTag} • ${languageText.pickupStartedLabel})`
+                : `${languageText.statusHintAccepted} (${languageText.pickupStartedLabel})`;
         }
-        return `${languageText.statusHintAccepted} ${languageText.cancelAcceptedHint}`;
+        return collectorTag
+            ? `${languageText.statusHintAccepted} (${collectorTag}). ${languageText.cancelAcceptedHint}`
+            : `${languageText.statusHintAccepted} ${languageText.cancelAcceptedHint}`;
     }
 
     const hints = {
@@ -4082,6 +5197,9 @@ function formatRequestMessageText(state, totalWeight, estimatedPrice, distanceKm
     if (state === "invalidCoords") {
         return languageText.invalidCoordsError;
     }
+    if (state === "addressConfirmRequired") {
+        return languageText.addressConfirmRequiredError;
+    }
     if (state === "noCollectorBase") {
         return languageText.serviceBaseUnavailableError;
     }
@@ -4096,6 +5214,12 @@ function formatRequestMessageText(state, totalWeight, estimatedPrice, distanceKm
     }
     if (state === "cutoff") {
         return languageText.cutoffBlockedMsg;
+    }
+    if (state === "ownershipError") {
+        return languageText.authOwnershipError;
+    }
+    if (state === "roleGuardError") {
+        return languageText.authRoleGuardError;
     }
 
     return "";
@@ -4180,15 +5304,10 @@ function changeLanguage() {
     syncGpsOrBaseStatusLanguage(document.getElementById("customer-gps-status"), languageText);
     syncGpsOrBaseStatusLanguage(document.getElementById("collector-base-status"), languageText);
     renderCollectorFeedback(languageText);
+    syncAuthLanguage();
 
     updatePayoutPreview();
-    syncCollectorProfileUi();
-    syncAvailabilityButton();
-    syncCollectorBaseUi();
-    renderCustomerRequests();
-    renderCollectorRequests();
-    renderCollectorEarnings();
-    renderCollectorHistory();
+    refreshAllDashboards();
     syncCompleteModalLabels();
 
 }
@@ -4200,20 +5319,13 @@ function changeLanguage() {
 
 function showRole(role) {
 
-    document.querySelectorAll("main > section").forEach(section => {
-        section.style.display = "none";
-    });
-
-    document.querySelector("footer").style.display = "none";
-
-    if (role === "customer") {
-        document.getElementById("customer-dashboard").style.display = "block";
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== role) {
+        syncViewWithSession();
+        return;
     }
 
-    else if (role === "collector") {
-        document.getElementById("collector-dashboard").style.display = "block";
-    }
-
+    syncViewWithSession();
     refreshAllDashboards();
 
 }
@@ -4221,14 +5333,13 @@ function showRole(role) {
 
 function goHome() {
 
-    document.querySelectorAll("main > section").forEach(section => {
-        section.style.display = "";
-    });
+    const authSession = readTabAuthSession();
+    if (authSession) {
+        syncViewWithSession();
+        return;
+    }
 
-    document.getElementById("customer-dashboard").style.display = "none";
-    document.getElementById("collector-dashboard").style.display = "none";
-
-    document.querySelector("footer").style.display = "block";
+    syncViewWithSession();
 
 }
 
@@ -4303,6 +5414,8 @@ function captureBrowserGps(statusElId, onCapture) {
 
 function captureCustomerGps() {
 
+    if (!requireCustomerSession()) return;
+
     captureBrowserGps("customer-gps-status", coords => {
         pendingCustomerCoords = coords;
     });
@@ -4311,6 +5424,8 @@ function captureCustomerGps() {
 
 
 function captureCollectorGps() {
+
+    if (!requireCollectorSession()) return;
 
     captureBrowserGps("collector-base-status", coords => {
         pendingCollectorCoords = coords;
@@ -4321,11 +5436,15 @@ function captureCollectorGps() {
 
 function submitRequest() {
 
+    const session = requireCustomerSession();
+    if (!session) return;
+
     if (isSubmittingRequest) return;
 
     const locationInput = document.getElementById("location");
     const landmarkInput = document.getElementById("landmark");
     const gpsStatusEl = document.getElementById("customer-gps-status");
+    const addressConfirmCheckbox = document.getElementById("customer-address-confirm");
     const submitBtn = document.getElementById("submit-request-btn");
     const message = document.getElementById("request-message");
 
@@ -4360,11 +5479,24 @@ function submitRequest() {
         return;
     }
 
+    if (!addressConfirmCheckbox || !addressConfirmCheckbox.checked) {
+
+        message.style.color = "#B23A32";
+        message.dataset.state = "addressConfirmRequired";
+        delete message.dataset.lastEstimatedPrice;
+        delete message.dataset.lastTotalWeight;
+        delete message.dataset.distanceKm;
+        message.textContent = languageText.addressConfirmRequiredError;
+
+        return;
+    }
+
     const existingRequests = getRequests();
     const newSignature = getRequestSignature(mergedItems, location, landmark, coords.lat, coords.lng);
 
     const isDuplicateActive = existingRequests.some(req =>
         (req.status === "pending" || req.status === "unmatched") &&
+        normalizePhoneNumber(req.customerPhone) === session.phone &&
         getRequestSignature(
             getRequestItems(req),
             req.location || "",
@@ -4393,6 +5525,7 @@ function submitRequest() {
 
     const newRequest = {
         id: "req_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        customerPhone: session.phone,
         items: mergedItems,
         totalWeight,
         totalEstimatedPrice,
@@ -4400,6 +5533,7 @@ function submitRequest() {
         landmark,
         lat: coords.lat,
         lng: coords.lng,
+        addressConfirmedByCustomer: true,
         status: matchResult.matched ? "pending" : "unmatched",
         matchReason: matchResult.reason,
         pickupStarted: false,
@@ -4416,6 +5550,9 @@ function submitRequest() {
     locationInput.value = "";
     landmarkInput.value = "";
     pendingCustomerCoords = null;
+    if (addressConfirmCheckbox) {
+        addressConfirmCheckbox.checked = false;
+    }
     if (gpsStatusEl) {
         gpsStatusEl.textContent = "";
         delete gpsStatusEl.dataset.state;
@@ -4485,6 +5622,9 @@ function syncCollectorBaseUi() {
 
 function saveCollectorBaseLocation() {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     const labelInput = document.getElementById("collector-base-label");
     const statusEl = document.getElementById("collector-base-status");
     const languageText = getLanguageText();
@@ -4524,6 +5664,8 @@ function saveCollectorBaseLocation() {
 
 function editCollectorBase() {
 
+    if (!requireCollectorSession()) return;
+
     isEditingCollectorBase = true;
     pendingCollectorCoords = getValidCoordinates(collectorBase);
 
@@ -4545,6 +5687,8 @@ function editCollectorBase() {
 
 
 function cancelEditCollectorBase() {
+
+    if (!requireCollectorSession()) return;
 
     isEditingCollectorBase = false;
     pendingCollectorCoords = null;
@@ -4586,6 +5730,8 @@ function pruneSelectedPoolIds(requests) {
 
 function togglePoolSelection(id) {
 
+    if (!requireCollectorSession()) return;
+
     if (selectedPoolIds.has(id)) {
         selectedPoolIds.delete(id);
     } else {
@@ -4598,6 +5744,8 @@ function togglePoolSelection(id) {
 
 
 function clearPoolSelection() {
+
+    if (!requireCollectorSession()) return;
 
     selectedPoolIds.clear();
     renderCollectorRequests();
@@ -4706,6 +5854,9 @@ function renderRequestCardHtml(req, actionsHtml, options) {
 
     const suffix = opts.priceSuffix ? ` (${escapeHtml(opts.priceSuffix)})` : "";
     const priceText = totalPrice ? ` • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(totalPrice)}${suffix}` : "";
+    const metaHtml = opts.hideAddress
+        ? `<p class="request-item-meta request-address-hidden">🔒 ${escapeHtml(languageText.addressHiddenPlaceholder)}${priceText}</p>`
+        : `<p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)}${priceText}</p>`;
     const etaHtml = opts.etaNote
         ? `<p class="eta-note">🕒 ${escapeHtml(opts.etaNote)}</p>`
         : "";
@@ -4725,7 +5876,7 @@ function renderRequestCardHtml(req, actionsHtml, options) {
                 </div>
                 ${breakdownHtml}
                 ${actualSummaryHtml}
-                <p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)}${priceText}</p>
+                ${metaHtml}
                 <p class="request-item-time">${escapeHtml(languageText.requestedAtLabel)} ${escapeHtml(req.createdAtLabel || languageText.justNowLabel)}</p>
                 ${etaHtml}
                 ${hintHtml}
@@ -4741,6 +5892,12 @@ function renderCustomerRequests() {
 
     const container = document.getElementById("customer-requests");
     if (!container) return;
+
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "customer" || !authSession.phone) {
+        container.innerHTML = "";
+        return;
+    }
 
     const languageText = getLanguageText();
     const allRequests = getRequests();
@@ -4760,7 +5917,9 @@ function renderCustomerRequests() {
         stops.sort((a, b) => (a.tripOrder || 9999) - (b.tripOrder || 9999) || (a.createdAtMs || 0) - (b.createdAtMs || 0));
     });
 
-    const requests = allRequests.slice().sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    const requests = allRequests
+        .filter(req => normalizePhoneNumber(req.customerPhone) === authSession.phone)
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
 
     if (requests.length === 0) {
         container.innerHTML = `
@@ -4804,11 +5963,20 @@ function renderCustomerRequests() {
             }
         }
 
+        let allEligibleDeclined = false;
+        if (req.status === "pending" && Array.isArray(req.rejectedBy) && req.rejectedBy.length > 0) {
+            const reqWeight = getRequestTotalWeight(req);
+            const withoutRejections = evaluateCustomerRequestMatching(req, reqWeight, allRequests, null);
+            const withRejections = evaluateCustomerRequestMatching(req, reqWeight, allRequests, req);
+            allEligibleDeclined = Boolean(withoutRejections.matched && !withRejections.matched);
+        }
+
         return renderRequestCardHtml(req, actionsHtml, {
             priceSuffix: languageText.estimateSubjectNote,
-            statusHint: getCustomerStatusHint(req, languageText),
+            statusHint: getCustomerStatusHint(req, languageText, { allEligibleDeclined }),
             tripBadge,
-            etaNote
+            etaNote,
+            hideAddress: false
         });
     }).join("");
 
@@ -4822,9 +5990,15 @@ function renderCollectorTrips(requests) {
     const container = document.getElementById("collector-trips");
     if (!container) return;
 
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "collector" || !authSession.collectorId) {
+        container.innerHTML = "";
+        return;
+    }
+
     const languageText = getLanguageText();
-    const currentCollectorId = getActiveCollectorId();
-    const trips = getTrips().filter(trip => getAssignedCollectorId(trip) === currentCollectorId);
+    const currentCollectorId = authSession.collectorId;
+    const trips = getTrips().filter(trip => isExplicitlyAssignedToCollector(trip, currentCollectorId));
 
     const activeTripsWithStops = trips
         .map(trip => {
@@ -4833,7 +6007,7 @@ function renderCollectorTrips(requests) {
                     req =>
                         req.tripId === trip.id &&
                         (req.status === "accepted" || req.status === "completed") &&
-                        getAssignedCollectorId(req) === currentCollectorId
+                        isExplicitlyAssignedToCollector(req, currentCollectorId)
                 )
                 .sort((a, b) => (a.tripOrder || 9999) - (b.tripOrder || 9999) || (a.createdAtMs || 0) - (b.createdAtMs || 0));
             return { trip, stops };
@@ -4901,6 +6075,9 @@ function renderCollectorTrips(requests) {
             const stopDistanceHtml = typeof distanceKm === "number"
                 ? `<span class="distance-badge">📍 ${escapeHtml(distanceKm.toFixed(2))} ${escapeHtml(languageText.kmAwayLabel)}</span>`
                 : "";
+            const stopMetaHtml = isAddressVisibleToCollector(stop, currentCollectorId)
+                ? `<p class="request-item-meta">📍 ${escapeHtml(stop.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(stop.landmark)}</p>`
+                : `<p class="request-item-meta request-address-hidden">🔒 ${escapeHtml(languageText.addressHiddenPlaceholder)}</p>`;
 
             return `
                 <div class="trip-stop-row">
@@ -4912,7 +6089,7 @@ function renderCollectorTrips(requests) {
                             ${stopDistanceHtml}
                         </div>
                         ${breakdownHtml}
-                        <p class="request-item-meta">📍 ${escapeHtml(stop.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(stop.landmark)}</p>
+                        ${stopMetaHtml}
                         ${stop.status === "accepted" ? `<p class="eta-note">🕒 ${escapeHtml(languageText.etaPendingNote)}</p>` : ""}
                     </div>
                     ${stopActions ? `<div class="request-item-actions">${stopActions}</div>` : ""}
@@ -4945,12 +6122,17 @@ function renderCollectorRequests() {
     const countEl = document.getElementById("request-count");
     const capacityEl = document.getElementById("capacity-status");
 
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "collector" || !authSession.collectorId) {
+        if (container) container.innerHTML = "";
+        return;
+    }
+
     const languageText = getLanguageText();
     const requests = getRequests();
-    const currentCollectorId = getActiveCollectorId();
-    collectorBase = loadCollectorBase();
+    const currentCollectorId = authSession.collectorId;
+    collectorBase = loadCollectorBase(currentCollectorId);
 
-    syncCollectorProfileUi();
     syncCollectorBaseUi();
     pruneSelectedPoolIds(requests);
 
@@ -4981,13 +6163,13 @@ function renderCollectorRequests() {
         return;
     }
 
-    const statusOrder = { pending: 0, accepted: 1, completed: 2 };
+    const statusOrder = { pending: 0, accepted: 1 };
     const collectorEntries = requests
         .filter(req => {
             if (req.status === "pending" && !req.collectorId && !isRejectedByCollector(req, currentCollectorId)) {
                 return true;
             }
-            if ((req.status === "accepted" || req.status === "completed") && !req.tripId && getAssignedCollectorId(req) === currentCollectorId) {
+            if (req.status === "accepted" && !req.tripId && isExplicitlyAssignedToCollector(req, currentCollectorId)) {
                 return true;
             }
             return false;
@@ -5045,7 +6227,8 @@ function renderCollectorRequests() {
         }
 
         return renderRequestCardHtml(req, actionsHtml, {
-            distanceKm
+            distanceKm,
+            hideAddress: !isAddressVisibleToCollector(req, currentCollectorId)
         });
     }).join("");
 
@@ -5056,9 +6239,12 @@ function renderCollectorRequests() {
 
 function renderCollectorEarnings(requestsInput) {
 
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "collector" || !authSession.collectorId) return;
+
     const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
     const languageText = getLanguageText();
-    const stats = calculateCollectorEarningsStats(requests, getActiveCollectorId());
+    const stats = calculateCollectorEarningsStats(requests, authSession.collectorId);
 
     const totalEl = document.getElementById("earnings-total");
     const paidEl = document.getElementById("earnings-paid");
@@ -5088,14 +6274,20 @@ function renderCollectorHistory(requestsInput) {
     const container = document.getElementById("collector-history");
     if (!container) return;
 
+    const authSession = readTabAuthSession();
+    if (!authSession || authSession.role !== "collector" || !authSession.collectorId) {
+        container.innerHTML = "";
+        return;
+    }
+
     const languageText = getLanguageText();
     const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
-    const currentCollectorId = getActiveCollectorId();
+    const currentCollectorId = authSession.collectorId;
     const filterEl = document.getElementById("history-payment-filter");
     const filterValue = filterEl ? filterEl.value : "all";
 
     const completedList = requests
-        .filter(req => req.status === "completed" && getAssignedCollectorId(req) === currentCollectorId)
+        .filter(req => req.status === "completed" && isExplicitlyAssignedToCollector(req, currentCollectorId))
         .filter(req => {
             const verified = isVerifiedCompletedPickup(req);
             if (filterValue === "paid") return verified && getRequestPaymentStatus(req) === "paid";
@@ -5121,6 +6313,7 @@ function renderCollectorHistory(requestsInput) {
     const cardsHtml = completedList.map(req => {
         const safeId = escapeHtml(req.id);
         const verified = isVerifiedCompletedPickup(req);
+        const showHistoryAddress = isAddressVisibleToCollector(req, currentCollectorId);
 
         if (!verified) {
             const items = getRequestItems(req);
@@ -5132,6 +6325,9 @@ function renderCollectorHistory(requestsInput) {
             const breakdownHtml = items.length > 1
                 ? `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.estimatedPrice)})`).join(" • ")}</p>`
                 : "";
+            const legacyMetaHtml = showHistoryAddress
+                ? `<p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)} • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(estPrice)}</p>`
+                : `<p class="request-item-meta request-address-hidden">🔒 ${escapeHtml(languageText.addressHiddenPlaceholder)} • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(estPrice)}</p>`;
 
             return `
                 <div class="request-item">
@@ -5142,7 +6338,7 @@ function renderCollectorHistory(requestsInput) {
                             <span class="payment-badge payment-legacy">${escapeHtml(languageText.historicalEstimateBadge)}</span>
                         </div>
                         ${breakdownHtml}
-                        <p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)} • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(estPrice)}</p>
+                        ${legacyMetaHtml}
                         <p class="request-item-time">${escapeHtml(languageText.requestedAtLabel)} ${escapeHtml(req.createdAtLabel || languageText.justNowLabel)}</p>
                         <p class="request-item-hint">${escapeHtml(languageText.historicalEstimateNote)}</p>
                     </div>
@@ -5165,6 +6361,9 @@ function renderCollectorHistory(requestsInput) {
         const markPaidHtml = paymentStatus === "pending"
             ? `<div class="request-item-actions"><button type="button" class="action-btn mark-paid-btn" onclick="markRequestPaid('${safeId}')">${escapeHtml(languageText.markPaidBtn)}</button></div>`
             : "";
+        const verifiedMetaHtml = showHistoryAddress
+            ? `<p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)} (${escapeHtml(languageText.estimatedWeightShortLabel)}: ${escapeHtml(estWeight)} ${escapeHtml(languageText.kgUnit)})</p>`
+            : `<p class="request-item-meta request-address-hidden">🔒 ${escapeHtml(languageText.addressHiddenPlaceholder)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)} (${escapeHtml(languageText.estimatedWeightShortLabel)}: ${escapeHtml(estWeight)} ${escapeHtml(languageText.kgUnit)})</p>`;
 
         return `
             <div class="request-item">
@@ -5175,7 +6374,7 @@ function renderCollectorHistory(requestsInput) {
                         <span class="payment-badge payment-${escapeHtml(paymentStatus)}">${escapeHtml(paymentBadgeText)}</span>
                     </div>
                     ${breakdownHtml}
-                    <p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)} (${escapeHtml(languageText.estimatedWeightShortLabel)}: ${escapeHtml(estWeight)} ${escapeHtml(languageText.kgUnit)})</p>
+                    ${verifiedMetaHtml}
                     <p class="request-item-time">${escapeHtml(languageText.completedAtLabel)}: ${escapeHtml(req.completedAtLabel || req.createdAtLabel || languageText.justNowLabel)}</p>
                 </div>
                 ${markPaidHtml}
@@ -5190,15 +6389,33 @@ function renderCollectorHistory(requestsInput) {
 
 function refreshAllDashboards() {
 
-    syncMaterialRowButtons();
-    updatePayoutPreview();
-    syncCollectorProfileUi();
-    syncAvailabilityButton();
-    syncCollectorBaseUi();
-    renderCustomerRequests();
-    renderCollectorRequests();
-    renderCollectorEarnings();
-    renderCollectorHistory();
+    const authSession = readTabAuthSession();
+    syncSessionBadges();
+
+    if (authSession && authSession.role === "customer") {
+        syncMaterialRowButtons();
+        updatePayoutPreview();
+        renderCustomerRequests();
+        return;
+    }
+
+    if (authSession && authSession.role === "collector") {
+        syncAvailabilityButton();
+        syncCollectorBaseUi();
+        renderCollectorRequests();
+        renderCollectorEarnings();
+        renderCollectorHistory();
+        return;
+    }
+
+    const customerReqEl = document.getElementById("customer-requests");
+    if (customerReqEl) customerReqEl.innerHTML = "";
+    const collectorReqEl = document.getElementById("collector-requests");
+    if (collectorReqEl) collectorReqEl.innerHTML = "";
+    const collectorTripsEl = document.getElementById("collector-trips");
+    if (collectorTripsEl) collectorTripsEl.innerHTML = "";
+    const collectorHistoryEl = document.getElementById("collector-history");
+    if (collectorHistoryEl) collectorHistoryEl.innerHTML = "";
 
 }
 
@@ -5209,14 +6426,17 @@ function refreshAllDashboards() {
 
 function acceptRequest(id) {
 
-    const currentCollectorId = getActiveCollectorId();
+    const session = requireCollectorSession();
+    if (!session) return;
+
+    const currentCollectorId = session.collectorId;
 
     if (!collectorOnline) {
         setCollectorFeedbackState("feedbackOnlineFirstAccept", null, true);
         return;
     }
 
-    collectorBase = loadCollectorBase();
+    collectorBase = loadCollectorBase(currentCollectorId);
     if (!collectorBase || !getValidCoordinates(collectorBase)) {
         setCollectorFeedbackState("feedbackLocationVerificationRequired", null, true);
         refreshAllDashboards();
@@ -5295,14 +6515,17 @@ function acceptRequest(id) {
 
 function acceptPooledRequests() {
 
-    const currentCollectorId = getActiveCollectorId();
+    const session = requireCollectorSession();
+    if (!session) return;
+
+    const currentCollectorId = session.collectorId;
 
     if (!collectorOnline) {
         setCollectorFeedbackState("feedbackOnlineFirstTrip", null, true);
         return;
     }
 
-    collectorBase = loadCollectorBase();
+    collectorBase = loadCollectorBase(currentCollectorId);
     if (!collectorBase || !getValidCoordinates(collectorBase)) {
         setCollectorFeedbackState("feedbackLocationVerificationRequired", null, true);
         refreshAllDashboards();
@@ -5402,8 +6625,11 @@ function acceptPooledRequests() {
 
 function startPickup(id) {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     const requests = getRequests();
-    const currentCollectorId = getActiveCollectorId();
+    const currentCollectorId = session.collectorId;
     const target = requests.find(
         req => req.id === id && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
     );
@@ -5425,8 +6651,11 @@ function startPickup(id) {
 
 function releaseRequest(id) {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     const requests = getRequests();
-    const currentCollectorId = getActiveCollectorId();
+    const currentCollectorId = session.collectorId;
     const target = requests.find(
         req => req.id === id && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
     );
@@ -5454,8 +6683,11 @@ function releaseRequest(id) {
 
 function moveTripStop(id, direction) {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     const requests = getRequests();
-    const currentCollectorId = getActiveCollectorId();
+    const currentCollectorId = session.collectorId;
     const target = requests.find(
         req =>
             req.id === id &&
@@ -5507,8 +6739,11 @@ function moveTripStop(id, direction) {
 
 function rejectRequest(id) {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     const requests = getRequests();
-    const currentCollectorId = getActiveCollectorId();
+    const currentCollectorId = session.collectorId;
     const target = requests.find(req => req.id === id && req.status === "pending" && !req.collectorId);
 
     if (!target) {
@@ -5555,7 +6790,7 @@ function syncCompleteModalLabels() {
     const requests = getRequests();
     const currentCollectorId = getActiveCollectorId();
     const target = requests.find(
-        req => req.id === completingRequestId && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
+        req => req.id === completingRequestId && req.status === "accepted" && isAddressVisibleToCollector(req, currentCollectorId)
     );
     if (!target) {
         closeCompletePickupModal();
@@ -5567,7 +6802,10 @@ function syncCompleteModalLabels() {
     if (summaryEl) {
         const estWeight = getRequestTotalWeight(target);
         const estPrice = getRequestTotalPrice(target);
-        summaryEl.textContent = `📍 ${target.location} • ${languageText.nearLabel} ${target.landmark} • ${languageText.customerEstLabel}: ${estWeight} ${languageText.kgUnit} (₹${estPrice})`;
+        const locationSummary = isAddressVisibleToCollector(target, currentCollectorId)
+            ? `📍 ${target.location} • ${languageText.nearLabel} ${target.landmark}`
+            : `🔒 ${languageText.addressHiddenPlaceholder}`;
+        summaryEl.textContent = `${locationSummary} • ${languageText.customerEstLabel}: ${estWeight} ${languageText.kgUnit} (₹${estPrice})`;
     }
 
     document.querySelectorAll("#complete-modal-items .complete-item-row").forEach(row => {
@@ -5642,6 +6880,9 @@ function updateCompletionModalTotals() {
 
 function openCompletePickupModal(id) {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     const modal = document.getElementById("complete-pickup-modal");
     const itemsEl = document.getElementById("complete-modal-items");
     const finalInput = document.getElementById("complete-final-amount");
@@ -5651,9 +6892,9 @@ function openCompletePickupModal(id) {
     if (!modal || !itemsEl) return;
 
     const requests = getRequests();
-    const currentCollectorId = getActiveCollectorId();
+    const currentCollectorId = session.collectorId;
     const target = requests.find(
-        req => req.id === id && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
+        req => req.id === id && req.status === "accepted" && isAddressVisibleToCollector(req, currentCollectorId)
     );
     if (!target) {
         setCollectorFeedbackState("feedbackAssignedOther", null, true);
@@ -5715,6 +6956,12 @@ function closeCompletePickupModal() {
 
 
 function submitCompletedPickup() {
+
+    const session = requireCollectorSession();
+    if (!session) {
+        closeCompletePickupModal();
+        return;
+    }
 
     if (!completingRequestId) {
         closeCompletePickupModal();
@@ -5791,7 +7038,7 @@ function submitCompletedPickup() {
     const requests = getRequests();
     const currentCollectorId = getActiveCollectorId();
     const target = requests.find(
-        req => req.id === completingRequestId && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
+        req => req.id === completingRequestId && req.status === "accepted" && isAddressVisibleToCollector(req, currentCollectorId)
     );
     if (!target) {
         closeCompletePickupModal();
@@ -5831,6 +7078,9 @@ function submitCompletedPickup() {
 
 function completeRequest(id) {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     openCompletePickupModal(id);
 
 }
@@ -5838,14 +7088,17 @@ function completeRequest(id) {
 
 function markRequestPaid(id) {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     const requests = getRequests();
-    const currentCollectorId = getActiveCollectorId();
+    const currentCollectorId = session.collectorId;
     const target = requests.find(
         req =>
             req.id === id &&
             isVerifiedCompletedPickup(req) &&
             getRequestPaymentStatus(req) === "pending" &&
-            getAssignedCollectorId(req) === currentCollectorId
+            isExplicitlyAssignedToCollector(req, currentCollectorId)
     );
 
     if (!target) {
@@ -5866,16 +7119,36 @@ function markRequestPaid(id) {
 
 function cancelRequest(id) {
 
+    const session = requireCustomerSession();
+    if (!session) return;
+
     const requests = getRequests();
     const target = requests.find(req => req.id === id);
 
-    if (!target || (target.status !== "unmatched" && target.status !== "pending" && target.status !== "accepted")) {
+    const message = document.getElementById("request-message");
+    const languageText = getLanguageText();
+
+    if (!target) {
         refreshAllDashboards();
         return;
     }
 
-    const message = document.getElementById("request-message");
-    const languageText = getLanguageText();
+    if (normalizePhoneNumber(target.customerPhone) !== session.phone) {
+        if (message) {
+            message.style.color = "#B23A32";
+            message.dataset.state = "ownershipError";
+            delete message.dataset.lastEstimatedPrice;
+            delete message.dataset.lastTotalWeight;
+            message.textContent = languageText.authOwnershipError;
+        }
+        refreshAllDashboards();
+        return;
+    }
+
+    if (target.status !== "unmatched" && target.status !== "pending" && target.status !== "accepted") {
+        refreshAllDashboards();
+        return;
+    }
 
     if (target.status === "accepted" && isPickupStarted(target)) {
         if (message) {
@@ -5919,11 +7192,13 @@ function cancelRequest(id) {
 
 function toggleAvailability() {
 
+    const session = requireCollectorSession();
+    if (!session) return;
+
     collectorOnline = !collectorOnline;
     saveCollectorOnline(collectorOnline);
     recheckUnmatchedRequests();
     syncAvailabilityButton();
-    syncCollectorProfileUi();
 
     if (collectorOnline) {
         setCollectorFeedbackState("feedbackCollectorOnline", null, false);
@@ -5961,13 +7236,30 @@ window.addEventListener("storage", event => {
             lastMigratedTripsRaw = null;
         }
         ensureCollectorsMigrated(true);
-        activeCollectorId = getActiveCollectorId();
-        collectorOnline = loadCollectorOnline();
-        collectorBase = loadCollectorBase();
-        recheckUnmatchedRequests();
-        if (event.key === null || JSON.stringify(prevBase) !== JSON.stringify(collectorBase)) {
+        const authSession = readTabAuthSession();
+        if (authSession && authSession.role === "collector") {
+            const collectors = getCollectors();
+            const matched = collectors.find(col => col.id === authSession.collectorId);
+            if (matched) {
+                setActiveCollectorId(matched.id);
+                if (event.key === null || JSON.stringify(prevBase) !== JSON.stringify(collectorBase)) {
+                    isEditingCollectorBase = false;
+                }
+            } else {
+                clearTabAuthSession();
+                activeCollectorId = "";
+                collectorOnline = false;
+                collectorBase = null;
+                isEditingCollectorBase = false;
+            }
+        } else {
+            activeCollectorId = "";
+            collectorOnline = false;
+            collectorBase = null;
             isEditingCollectorBase = false;
         }
+        recheckUnmatchedRequests();
+        syncViewWithSession();
         refreshAllDashboards();
     }
 
@@ -5978,6 +7270,26 @@ function initializeApp() {
     const languageSelect = document.getElementById("language");
     if (languageSelect) {
         languageSelect.addEventListener("change", changeLanguage);
+    }
+
+    const authPhoneInput = document.getElementById("auth-phone-input");
+    if (authPhoneInput) {
+        authPhoneInput.addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                sendDemoOtp();
+            }
+        });
+    }
+
+    const authOtpInput = document.getElementById("auth-otp-input");
+    if (authOtpInput) {
+        authOtpInput.addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                verifyDemoOtp();
+            }
+        });
     }
 
     const materialRowsContainer = document.getElementById("material-rows");
@@ -5999,12 +7311,40 @@ function initializeApp() {
     }
 
     ensureCollectorsMigrated(true);
-    activeCollectorId = getActiveCollectorId();
-    collectorOnline = loadCollectorOnline();
-    collectorBase = loadCollectorBase();
+    const authSession = readTabAuthSession();
+    if (authSession && authSession.role === "customer") {
+        clearPendingOtpStorage();
+        stopDemoOtpCountdown();
+        activeCollectorId = "";
+        collectorOnline = false;
+        collectorBase = null;
+        migrateLegacyCustomerOwnership(authSession.phone);
+    } else if (authSession && authSession.role === "collector") {
+        clearPendingOtpStorage();
+        stopDemoOtpCountdown();
+        const collectors = getCollectors();
+        const matched = collectors.find(col => col.id === authSession.collectorId);
+        if (matched) {
+            setActiveCollectorId(matched.id);
+        } else {
+            clearTabAuthSession();
+            activeCollectorId = "";
+            collectorOnline = false;
+            collectorBase = null;
+        }
+    } else {
+        activeCollectorId = "";
+        collectorOnline = false;
+        collectorBase = null;
+    }
+
     recheckUnmatchedRequests();
     syncMaterialRowButtons();
     changeLanguage();
+    syncViewWithSession();
+    if (!readTabAuthSession()) {
+        restorePendingDemoOtpUi();
+    }
 
 }
 
