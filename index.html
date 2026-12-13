@@ -544,6 +544,62 @@
             </div>
 
 
+            <!-- COLLECTOR PROFILE SWITCHER -->
+
+            <div class="collector-profile-card">
+
+                <div class="collector-profile-top">
+
+                    <div>
+                        <h2 data-i18n="collectorProfileTitle">
+                            Collector Profile
+                        </h2>
+
+                        <p data-i18n="collectorProfileDesc">
+                            Switch between simulated collector accounts or create a new profile in this browser.
+                        </p>
+                    </div>
+
+                    <div class="collector-profile-controls">
+                        <label for="collector-profile-select" data-i18n="collectorProfileLabel">
+                            Active Collector
+                        </label>
+                        <select id="collector-profile-select" onchange="switchCollectorProfile(this.value)"></select>
+                        <button type="button"
+                            id="add-collector-btn"
+                            class="action-btn clear-pool-btn"
+                            onclick="openAddCollectorForm()"
+                            data-i18n="addCollectorBtn">
+                            + Add Collector
+                        </button>
+                    </div>
+
+                </div>
+
+                <div id="add-collector-form" class="collector-add-form" style="display: none;">
+                    <input type="text"
+                        id="new-collector-name"
+                        placeholder="Enter collector name (e.g., Ramesh)"
+                        data-i18n-placeholder="newCollectorPlaceholder">
+                    <button type="button"
+                        class="action-btn accept-btn"
+                        onclick="createCollectorProfileFromInput()"
+                        data-i18n="saveCollectorBtn">
+                        Save Profile
+                    </button>
+                    <button type="button"
+                        class="action-btn clear-pool-btn"
+                        onclick="closeAddCollectorForm()"
+                        data-i18n="cancelAddCollectorBtn">
+                        Cancel
+                    </button>
+                </div>
+
+                <p id="collector-profile-feedback" class="collector-profile-feedback"></p>
+
+            </div>
+
+
             <!-- AVAILABILITY -->
 
             <div class="collector-status-card">
@@ -662,27 +718,6 @@
             </div>
 
 
-            <!-- PLANNED TRIPS -->
-
-            <div id="collector-trips-section" class="nearby-section collector-trips-section">
-
-                <div class="nearby-heading">
-
-                    <span class="dashboard-tag" data-i18n="plannedTripsTag">
-                        PLANNED TRIPS
-                    </span>
-
-                    <h2 data-i18n="plannedTripsTitle">
-                        My Planned Pickup Trips
-                    </h2>
-
-                </div>
-
-                <div id="collector-trips"></div>
-
-            </div>
-
-
             <!-- NEARBY REQUESTS -->
 
             <div class="nearby-section">
@@ -742,6 +777,179 @@
 
                 </div>
 
+            </div>
+
+
+            <!-- PLANNED TRIPS -->
+
+            <div id="collector-trips-section" class="nearby-section collector-trips-section">
+
+                <div class="nearby-heading">
+
+                    <span class="dashboard-tag" data-i18n="plannedTripsTag">
+                        PLANNED TRIPS
+                    </span>
+
+                    <h2 data-i18n="plannedTripsTitle">
+                        My Planned Pickup Trips
+                    </h2>
+
+                </div>
+
+                <div id="collector-trips"></div>
+
+            </div>
+
+
+            <!-- COLLECTION HISTORY -->
+
+            <div id="collector-history-section" class="nearby-section collector-history-section">
+
+                <div class="history-header-row">
+                    <div class="nearby-heading">
+                        <span class="dashboard-tag" data-i18n="collectionHistoryTag">
+                            COLLECTION HISTORY
+                        </span>
+
+                        <h2 data-i18n="collectionHistoryTitle">
+                            Completed Pickups &amp; Payments
+                        </h2>
+                    </div>
+
+                    <div class="history-filter-wrap">
+                        <label for="history-payment-filter" data-i18n="historyFilterLabel">Filter</label>
+                        <select id="history-payment-filter" onchange="renderCollectorHistory()">
+                            <option value="all" data-i18n="historyFilterAll">All Completed</option>
+                            <option value="paid" data-i18n="paymentPaid">Paid</option>
+                            <option value="pending" data-i18n="paymentPending">Pending</option>
+                            <option value="legacy" data-i18n="historyFilterLegacy">Historical Estimates</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="collector-history"></div>
+
+            </div>
+
+
+            <!-- EARNINGS & COLLECTION SUMMARY -->
+
+            <div id="collector-earnings-section" class="nearby-section collector-earnings-section">
+
+                <div class="nearby-heading">
+
+                    <span class="dashboard-tag" data-i18n="earningsTag">
+                        EARNINGS SUMMARY
+                    </span>
+
+                    <h2 data-i18n="earningsSummaryTitle">
+                        Verified Earnings &amp; Collections
+                    </h2>
+
+                </div>
+
+                <div class="earnings-grid">
+
+                    <div class="earnings-card">
+                        <span>💰</span>
+                        <h3 data-i18n="totalEarningsLabel">Total Earnings</h3>
+                        <p id="earnings-total">₹0</p>
+                        <small id="earnings-verified-note" class="capacity-sub" data-i18n="totalEarningsHint">Verified Paid + Pending</small>
+                    </div>
+
+                    <div class="earnings-card">
+                        <span>✅</span>
+                        <h3 data-i18n="paidAmountLabel">Paid Amount</h3>
+                        <p id="earnings-paid">₹0</p>
+                    </div>
+
+                    <div class="earnings-card">
+                        <span>⏳</span>
+                        <h3 data-i18n="pendingAmountLabel">Pending Amount</h3>
+                        <p id="earnings-pending">₹0</p>
+                    </div>
+
+                    <div class="earnings-card">
+                        <span>📅</span>
+                        <h3 data-i18n="todaysEarningsLabel">Today's Earnings</h3>
+                        <p id="earnings-today">₹0</p>
+                    </div>
+
+                    <div class="earnings-card">
+                        <span>⚖️</span>
+                        <h3 data-i18n="totalScrapCollectedLabel">Total Scrap Collected</h3>
+                        <p id="earnings-weight">0 <span data-i18n="kgUnit">kg</span></p>
+                    </div>
+
+                    <div class="earnings-card">
+                        <span>🧾</span>
+                        <h3 data-i18n="completedPickupsCountLabel">Completed Pickups</h3>
+                        <p id="earnings-count">0</p>
+                        <small id="earnings-legacy-note" class="capacity-sub"></small>
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- COMPLETE PICKUP MODAL -->
+
+            <div id="complete-pickup-modal" class="completion-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="complete-modal-title">
+                <div class="completion-modal">
+                    <div class="completion-modal-header">
+                        <div>
+                            <span class="dashboard-tag" data-i18n="completeModalTag">VERIFIED COLLECTION</span>
+                            <h3 id="complete-modal-title" data-i18n="completeModalTitle">Complete Pickup &amp; Enter Actual Weights</h3>
+                        </div>
+                        <button type="button" class="remove-row-btn" onclick="closeCompletePickupModal()" title="Close" data-i18n-title="closeBtnTitle">✕</button>
+                    </div>
+
+                    <p id="complete-modal-summary" class="card-description"></p>
+
+                    <div id="complete-modal-items" class="complete-modal-items"></div>
+
+                    <div class="complete-totals-box">
+                        <div class="complete-total-row">
+                            <span data-i18n="actualTotalWeightLabel">Actual Total Weight</span>
+                            <strong id="complete-actual-total">0 kg</strong>
+                        </div>
+                        <div class="complete-total-row">
+                            <span data-i18n="calculatedFinalLabel">Calculated Amount</span>
+                            <strong id="complete-calculated-amount">₹0</strong>
+                        </div>
+                    </div>
+
+                    <div class="complete-fields-grid">
+                        <div class="complete-field">
+                            <label for="complete-final-amount" data-i18n="finalAmountInputLabel">Final Amount (₹) — adjust if needed for quality</label>
+                            <input type="number" id="complete-final-amount" class="weight-input"
+                                step="any" inputmode="decimal"
+                                placeholder="Final amount (₹)"
+                                data-i18n-placeholder="finalAmountPlaceholder">
+                        </div>
+
+                        <div class="complete-field">
+                            <label for="complete-payment-status" data-i18n="paymentStatusLabel">Payment Status</label>
+                            <select id="complete-payment-status">
+                                <option value="" data-i18n="choosePaymentStatus">Choose payment status</option>
+                                <option value="pending" data-i18n="paymentPending">Pending</option>
+                                <option value="paid" data-i18n="paymentPaid">Paid</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <p id="complete-modal-error" class="complete-modal-error"></p>
+
+                    <div class="completion-modal-actions">
+                        <button type="button" class="action-btn clear-pool-btn" onclick="closeCompletePickupModal()" data-i18n="cancelBaseEditBtn">
+                            Cancel
+                        </button>
+                        <button type="button" id="confirm-complete-btn" class="action-btn complete-btn" onclick="submitCompletedPickup()" data-i18n="confirmCompleteBtn">
+                            Confirm &amp; Save Pickup
+                        </button>
+                    </div>
+                </div>
             </div>
 
         </section>

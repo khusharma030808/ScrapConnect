@@ -7,6 +7,9 @@ const STORAGE_KEY = "scrapconnect_requests";
 const TRIPS_KEY = "scrapconnect_trips";
 const ONLINE_KEY = "scrapconnect_collector_online";
 const BASE_LOCATION_KEY = "scrapconnect_collector_base";
+const COLLECTORS_KEY = "scrapconnect_collectors";
+const ACTIVE_COLLECTOR_KEY = "scrapconnect_active_collector";
+const DEFAULT_COLLECTOR_ID = "collector_1";
 const MAX_CAPACITY_KG = 40;
 const MAX_RADIUS_KM = 1.0;
 const SCRAP_PRICES = {
@@ -17,6 +20,9 @@ const SCRAP_PRICES = {
     Metal: 30
 };
 
+let activeCollectorId = DEFAULT_COLLECTOR_ID;
+let lastMigratedRequestsRaw = null;
+let lastMigratedTripsRaw = null;
 let collectorOnline = false;
 let collectorBase = null;
 let isEditingCollectorBase = false;
@@ -24,6 +30,8 @@ let pendingCustomerCoords = null;
 let pendingCollectorCoords = null;
 let isSubmittingRequest = false;
 const selectedPoolIds = new Set();
+let completingRequestId = null;
+let isFinalAmountManuallyEdited = false;
 
 
 // =====================================
@@ -220,7 +228,70 @@ const translations = {
         serviceBaseUnavailableError: "Location verification required: no collector service-base GPS location is saved yet, so your 1 km eligibility cannot be verified.",
         outOfRadiusError: "Pickup request blocked: your GPS location is {distance} {kmUnit} away, which is beyond the {maxRadius} {kmUnit} service area.",
         feedbackLocationVerificationRequired: "Location verification required: please save your service-base GPS location first.",
-        feedbackRequestCoordsMissing: "Cannot accept: this request does not have valid customer GPS coordinates for 1 km verification."
+        feedbackRequestCoordsMissing: "Cannot accept: this request does not have valid customer GPS coordinates for 1 km verification.",
+        earningsTag: "EARNINGS SUMMARY",
+        earningsSummaryTitle: "Verified Earnings & Collections",
+        totalEarningsLabel: "Total Earnings",
+        totalEarningsHint: "Verified Paid + Pending",
+        paidAmountLabel: "Paid Amount",
+        pendingAmountLabel: "Pending Amount",
+        todaysEarningsLabel: "Today's Earnings",
+        totalScrapCollectedLabel: "Total Scrap Collected",
+        completedPickupsCountLabel: "Completed Pickups",
+        collectionHistoryTag: "COLLECTION HISTORY",
+        collectionHistoryTitle: "Completed Pickups & Payments",
+        historyFilterLabel: "Filter",
+        historyFilterAll: "All Completed",
+        paymentPaid: "Paid",
+        paymentPending: "Pending",
+        historyFilterLegacy: "Historical Estimates",
+        completeModalTag: "VERIFIED COLLECTION",
+        completeModalTitle: "Complete Pickup & Enter Actual Weights",
+        closeBtnTitle: "Close",
+        actualTotalWeightLabel: "Actual Total Weight",
+        calculatedFinalLabel: "Calculated Amount",
+        finalAmountInputLabel: "Final Amount (₹) — adjust if needed for quality",
+        finalAmountPlaceholder: "Final amount (₹)",
+        paymentStatusLabel: "Payment Status",
+        choosePaymentStatus: "Choose payment status",
+        confirmCompleteBtn: "Confirm & Save Pickup",
+        earningsLegacyCountNote: "+{count} historical estimate(s) excluded from earnings",
+        noCollectionHistory: "No completed pickups match this filter yet.",
+        historicalEstimateBadge: "Historical Estimate (Unverified)",
+        historicalEstimateNote: "Estimated before weight/amount verification — not counted in earnings.",
+        actualWeightLabel: "Actual Weight",
+        estimatedWeightShortLabel: "Est. Weight",
+        finalAmountBadgeLabel: "Final",
+        completedAtLabel: "Completed",
+        markPaidBtn: "Mark as Paid",
+        completeModalEstPrefix: "Est.",
+        customerEstLabel: "Customer Est.",
+        completeWeightInvalidError: "Please enter a valid positive actual weight for every material.",
+        completeFinalAmountInvalidError: "Please enter a valid final amount (0 or more).",
+        completePaymentStatusError: "Please select Paid or Pending before confirming completion.",
+        feedbackPaymentMarkedPaid: "Payment status updated to Paid.",
+        collectorProfileTitle: "Collector Profile",
+        collectorProfileDesc: "Switch between simulated collector accounts or create a new profile in this browser.",
+        collectorProfileLabel: "Active Collector",
+        addCollectorBtn: "+ Add Collector",
+        newCollectorPlaceholder: "Enter collector name (e.g., Ramesh)",
+        saveCollectorBtn: "Save Profile",
+        cancelAddCollectorBtn: "Cancel",
+        collectorProfileAdded: "New collector profile created and selected.",
+        collectorProfileNameRequired: "Please enter a collector name.",
+        collectorProfileDuplicate: "A collector profile with this name already exists.",
+        collectorOnlineShort: "Online",
+        collectorOfflineShort: "Offline",
+        assignedToOtherError: "This pickup request has already been accepted by another collector.",
+        feedbackAssignedOther: "This pickup belongs to another collector profile.",
+        feedbackAlreadyRejected: "Cannot accept: you already rejected this pickup request.",
+        statusUnmatched: "Unmatched",
+        unmatchedSavedNoBase: "Request saved on this device, but no collector service location is saved yet ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). We will match it when a nearby collector is ready.",
+        unmatchedSavedNoOnline: "Request saved on this device, but no collector is currently online ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). It will appear for collectors once someone comes online nearby.",
+        unmatchedSavedNoEligible: "Request saved on this device, but no nearby collector within {maxRadius} {kmUnit} with enough capacity is available right now ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
+        statusHintUnmatchedNoBase: "Saved on this device. Waiting for a nearby collector to set their service location.",
+        statusHintUnmatchedNoOnline: "Saved on this device. Collectors are registered, but none are online right now.",
+        statusHintUnmatchedNoEligible: "Saved on this device. No online collector within 1 km currently has enough vehicle space (40 kg limit)."
     },
 
     hi: {
@@ -411,7 +482,70 @@ const translations = {
         serviceBaseUnavailableError: "स्थान सत्यापन आवश्यक है: अभी तक कलेक्टर का सेवा-आधार GPS स्थान सहेजा नहीं गया है, इसलिए आपकी 1 किमी पात्रता सत्यापित नहीं की जा सकती।",
         outOfRadiusError: "पिकअप अनुरोध रोका गया: आपका GPS स्थान {distance} {kmUnit} दूर है, जो हमारे {maxRadius} {kmUnit} सेवा दायरे से बाहर है।",
         feedbackLocationVerificationRequired: "स्थान सत्यापन आवश्यक है: कृपया पहले अपना सेवा-आधार GPS स्थान सहेजें।",
-        feedbackRequestCoordsMissing: "स्वीकार नहीं किया जा सकता: 1 किमी सत्यापन के लिए इस अनुरोध में मान्य ग्राहक GPS निर्देशांक नहीं हैं।"
+        feedbackRequestCoordsMissing: "स्वीकार नहीं किया जा सकता: 1 किमी सत्यापन के लिए इस अनुरोध में मान्य ग्राहक GPS निर्देशांक नहीं हैं।",
+        earningsTag: "कमाई सारांश",
+        earningsSummaryTitle: "सत्यापित कमाई और संग्रह",
+        totalEarningsLabel: "कुल कमाई",
+        totalEarningsHint: "सत्यापित भुगतान + लंबित",
+        paidAmountLabel: "भुगतान की गई राशि",
+        pendingAmountLabel: "लंबित राशि",
+        todaysEarningsLabel: "आज की कमाई",
+        totalScrapCollectedLabel: "कुल एकत्रित कबाड़",
+        completedPickupsCountLabel: "पूर्ण पिकअप",
+        collectionHistoryTag: "संग्रह इतिहास",
+        collectionHistoryTitle: "पूर्ण पिकअप और भुगतान",
+        historyFilterLabel: "फ़िल्टर",
+        historyFilterAll: "सभी पूर्ण",
+        paymentPaid: "भुगतान हो गया",
+        paymentPending: "लंबित",
+        historyFilterLegacy: "पुराने अनुमान",
+        completeModalTag: "सत्यापित संग्रह",
+        completeModalTitle: "पिकअप पूरा करें और वास्तविक वज़न दर्ज करें",
+        closeBtnTitle: "बंद करें",
+        actualTotalWeightLabel: "वास्तविक कुल वज़न",
+        calculatedFinalLabel: "गणना की गई राशि",
+        finalAmountInputLabel: "अंतिम राशि (₹) — गुणवत्ता के अनुसार बदल सकते हैं",
+        finalAmountPlaceholder: "अंतिम राशि (₹)",
+        paymentStatusLabel: "भुगतान स्थिति",
+        choosePaymentStatus: "भुगतान स्थिति चुनें",
+        confirmCompleteBtn: "पुष्टि करें और पिकअप सहेजें",
+        earningsLegacyCountNote: "+{count} पुराने अनुमान कमाई में नहीं जोड़े गए",
+        noCollectionHistory: "इस फ़िल्टर से मेल खाने वाला अभी कोई पूर्ण पिकअप नहीं है।",
+        historicalEstimateBadge: "पुराना अनुमान (असत्यापित)",
+        historicalEstimateNote: "वज़न/राशि सत्यापन से पहले का अनुमान — कमाई में शामिल नहीं।",
+        actualWeightLabel: "वास्तविक वज़न",
+        estimatedWeightShortLabel: "अनुमानित वज़न",
+        finalAmountBadgeLabel: "अंतिम",
+        completedAtLabel: "पूर्ण हुआ",
+        markPaidBtn: "भुगतान हुआ चिह्नित करें",
+        completeModalEstPrefix: "अनुमान",
+        customerEstLabel: "ग्राहक अनुमान",
+        completeWeightInvalidError: "कृपया प्रत्येक सामग्री के लिए मान्य सकारात्मक वास्तविक वज़न दर्ज करें।",
+        completeFinalAmountInvalidError: "कृपया मान्य अंतिम राशि (0 या अधिक) दर्ज करें।",
+        completePaymentStatusError: "पूर्ण करने की पुष्टि करने से पहले कृपया 'भुगतान हो गया' या 'लंबित' चुनें।",
+        feedbackPaymentMarkedPaid: "भुगतान स्थिति 'भुगतान हो गया' में अपडेट हो गई।",
+        collectorProfileTitle: "कबाड़ीवाला प्रोफ़ाइल",
+        collectorProfileDesc: "इस ब्राउज़र में सिम्युलेटेड कबाड़ीवाला खातों के बीच स्विच करें या नई प्रोफ़ाइल बनाएं।",
+        collectorProfileLabel: "सक्रिय कबाड़ीवाला",
+        addCollectorBtn: "+ कबाड़ीवाला जोड़ें",
+        newCollectorPlaceholder: "कबाड़ीवाले का नाम दर्ज करें (जैसे, रमेश)",
+        saveCollectorBtn: "प्रोफ़ाइल सहेजें",
+        cancelAddCollectorBtn: "रद्द करें",
+        collectorProfileAdded: "नई कबाड़ीवाला प्रोफ़ाइल बनाई और चुनी गई।",
+        collectorProfileNameRequired: "कृपया कबाड़ीवाले का नाम दर्ज करें।",
+        collectorProfileDuplicate: "इस नाम की कबाड़ीवाला प्रोफ़ाइल पहले से मौजूद है।",
+        collectorOnlineShort: "ऑनलाइन",
+        collectorOfflineShort: "ऑफ़लाइन",
+        assignedToOtherError: "यह पिकअप अनुरोध पहले ही किसी अन्य कबाड़ीवाले द्वारा स्वीकार कर लिया गया है।",
+        feedbackAssignedOther: "यह पिकअप किसी अन्य कबाड़ीवाला प्रोफ़ाइल का है।",
+        feedbackAlreadyRejected: "स्वीकार नहीं किया जा सकता: आप इस पिकअप अनुरोध को पहले ही अस्वीकार कर चुके हैं।",
+        statusUnmatched: "मिलान प्रतीक्षित",
+        unmatchedSavedNoBase: "अनुरोध इस डिवाइस पर सहेजा गया है, लेकिन अभी तक किसी कबाड़ीवाले का सेवा स्थान सहेजा नहीं गया है ({totalWeight} {kgUnit} • {estPrefix} ₹{est})। नज़दीकी कबाड़ीवाला तैयार होने पर इसका मिलान होगा।",
+        unmatchedSavedNoOnline: "अनुरोध इस डिवाइस पर सहेजा गया है, लेकिन अभी कोई कबाड़ीवाला ऑनलाइन नहीं है ({totalWeight} {kgUnit} • {estPrefix} ₹{est})। नज़दीक कोई ऑनलाइन आने पर यह अनुरोध दिखाई देगा।",
+        unmatchedSavedNoEligible: "अनुरोध इस डिवाइस पर सहेजा गया है, लेकिन अभी {maxRadius} {kmUnit} के भीतर पर्याप्त क्षमता वाला कोई नज़दीकी कबाड़ीवाला उपलब्ध नहीं है ({totalWeight} {kgUnit} • {estPrefix} ₹{est})।",
+        statusHintUnmatchedNoBase: "इस डिवाइस पर सहेजा गया। नज़दीकी कबाड़ीवाले द्वारा अपना सेवा स्थान सेट करने की प्रतीक्षा है।",
+        statusHintUnmatchedNoOnline: "इस डिवाइस पर सहेजा गया। कबाड़ीवाले उपलब्ध हैं, लेकिन अभी कोई ऑनलाइन नहीं है।",
+        statusHintUnmatchedNoEligible: "इस डिवाइस पर सहेजा गया। 1 किमी के भीतर किसी भी ऑनलाइन कबाड़ीवाले के पास अभी पर्याप्त जगह (40 किग्रा सीमा) नहीं है।"
     },
 
     gu: {
@@ -602,7 +736,70 @@ const translations = {
         serviceBaseUnavailableError: "સ્થાન ચકાસણી જરૂરી છે: કલેક્ટરનું સર્વિસ-બેઝ GPS સ્થાન હજુ સુધી સાચવેલું ન હોવાથી તમારી 1 કિમી પાત્રતા ચકાસી શકાઈ નથી.",
         outOfRadiusError: "પિકઅપ વિનંતી રોકી દેવાઈ: તમારું GPS સ્થાન {distance} {kmUnit} દૂર છે, જે અમારા {maxRadius} {kmUnit} સેવા વિસ્તારની બહાર છે.",
         feedbackLocationVerificationRequired: "સ્થાન ચકાસણી જરૂરી છે: કૃપા કરીને પહેલા તમારું સર્વિસ-બેઝ GPS સ્થાન સાચવો.",
-        feedbackRequestCoordsMissing: "સ્વીકારી શકાતું નથી: 1 કિમી ચકાસણી માટે આ વિનંતીમાં માન્ય ગ્રાહક GPS કોઓર્ડિનેટ્સ નથી."
+        feedbackRequestCoordsMissing: "સ્વીકારી શકાતું નથી: 1 કિમી ચકાસણી માટે આ વિનંતીમાં માન્ય ગ્રાહક GPS કોઓર્ડિનેટ્સ નથી.",
+        earningsTag: "કમાણીનો સારાંશ",
+        earningsSummaryTitle: "ચકાસાયેલ કમાણી અને સંગ્રહ",
+        totalEarningsLabel: "કુલ કમાણી",
+        totalEarningsHint: "ચકાસાયેલ ચૂકવેલ + બાકી",
+        paidAmountLabel: "ચૂકવેલ રકમ",
+        pendingAmountLabel: "બાકી રકમ",
+        todaysEarningsLabel: "આજની કમાણી",
+        totalScrapCollectedLabel: "કુલ એકત્રિત ભંગાર",
+        completedPickupsCountLabel: "પૂર્ણ પિકઅપ",
+        collectionHistoryTag: "સંગ્રહ ઇતિહાસ",
+        collectionHistoryTitle: "પૂર્ણ પિકઅપ અને ચૂકવણી",
+        historyFilterLabel: "ફિલ્ટર",
+        historyFilterAll: "બધા પૂર્ણ",
+        paymentPaid: "ચૂકવેલ",
+        paymentPending: "બાકી",
+        historyFilterLegacy: "જૂના અંદાજો",
+        completeModalTag: "ચકાસાયેલ સંગ્રહ",
+        completeModalTitle: "પિકઅપ પૂર્ણ કરો અને વાસ્તવિક વજન દાખલ કરો",
+        closeBtnTitle: "બંધ કરો",
+        actualTotalWeightLabel: "વાસ્તવિક કુલ વજન",
+        calculatedFinalLabel: "ગણતરી કરેલ રકમ",
+        finalAmountInputLabel: "અંતિમ રકમ (₹) — ગુણવત્તા મુજબ ફેરફાર કરી શકો છો",
+        finalAmountPlaceholder: "અંતિમ રકમ (₹)",
+        paymentStatusLabel: "ચૂકવણીની સ્થિતિ",
+        choosePaymentStatus: "ચૂકવણીની સ્થિતિ પસંદ કરો",
+        confirmCompleteBtn: "ખાતરી કરો અને પિકઅપ સાચવો",
+        earningsLegacyCountNote: "+{count} જૂના અંદાજો કમાણીમાં ગણવામાં આવ્યા નથી",
+        noCollectionHistory: "આ ફિલ્ટર મુજબ હજુ કોઈ પૂર્ણ પિકઅપ નથી.",
+        historicalEstimateBadge: "જૂનો અંદાજ (અચકાસાયેલ)",
+        historicalEstimateNote: "વજન/રકમ ચકાસણી પહેલાનો અંદાજ — કમાણીમાં ગણાતો નથી.",
+        actualWeightLabel: "વાસ્તવિક વજન",
+        estimatedWeightShortLabel: "અંદાજિત વજન",
+        finalAmountBadgeLabel: "અંતિમ",
+        completedAtLabel: "પૂર્ણ થયું",
+        markPaidBtn: "ચૂકવેલ તરીકે માર્ક કરો",
+        completeModalEstPrefix: "અંદાજ",
+        customerEstLabel: "ગ્રાહક અંદાજ",
+        completeWeightInvalidError: "કૃપા કરીને દરેક સામગ્રી માટે માન્ય હકારાત્મક વાસ્તવિક વજન દાખલ કરો.",
+        completeFinalAmountInvalidError: "કૃપા કરીને માન્ય અંતિમ રકમ (0 કે તેથી વધુ) દાખલ કરો.",
+        completePaymentStatusError: "પૂર્ણ કરવાની ખાતરી કરતા પહેલા કૃપા કરીને 'ચૂકવેલ' અથવા 'બાકી' પસંદ કરો.",
+        feedbackPaymentMarkedPaid: "ચૂકવણીની સ્થિતિ 'ચૂકવેલ' પર અપડેટ કરાઈ.",
+        collectorProfileTitle: "કલેક્ટર પ્રોફાઇલ",
+        collectorProfileDesc: "આ બ્રાઉઝરમાં સિમ્યુલેટેડ કલેક્ટર ખાતાઓ વચ્ચે સ્વિચ કરો અથવા નવી પ્રોફાઇલ બનાવો.",
+        collectorProfileLabel: "સક્રિય કલેક્ટર",
+        addCollectorBtn: "+ કલેક્ટર ઉમેરો",
+        newCollectorPlaceholder: "કલેક્ટરનું નામ દાખલ કરો (દા.ત., રમેશ)",
+        saveCollectorBtn: "પ્રોફાઇલ સાચવો",
+        cancelAddCollectorBtn: "રદ કરો",
+        collectorProfileAdded: "નવી કલેક્ટર પ્રોફાઇલ બનાવવામાં આવી અને પસંદ કરાઈ.",
+        collectorProfileNameRequired: "કૃપા કરીને કલેક્ટરનું નામ દાખલ કરો.",
+        collectorProfileDuplicate: "આ નામની કલેક્ટર પ્રોફાઇલ પહેલેથી જ અસ્તિત્વમાં છે.",
+        collectorOnlineShort: "ઓનલાઇન",
+        collectorOfflineShort: "ઓફલાઇન",
+        assignedToOtherError: "આ પિકઅપ વિનંતી પહેલેથી જ અન્ય કલેક્ટર દ્વારા સ્વીકારવામાં આવી છે.",
+        feedbackAssignedOther: "આ પિકઅપ અન્ય કલેક્ટર પ્રોફાઇલનું છે.",
+        feedbackAlreadyRejected: "સ્વીકારી શકાતું નથી: તમે આ પિકઅપ વિનંતી પહેલેથી જ નકારી દીધી છે.",
+        statusUnmatched: "મેળ બાકી",
+        unmatchedSavedNoBase: "વિનંતી આ ઉપકરણ પર સાચવવામાં આવી છે, પરંતુ હજી સુધી કોઈ કલેક્ટરનું સેવા સ્થાન સાચવેલું નથી ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). નજીકનો કલેક્ટર તૈયાર થશે ત્યારે તે મેળ ખાશે.",
+        unmatchedSavedNoOnline: "વિનંતી આ ઉપકરણ પર સાચવવામાં આવી છે, પરંતુ હાલમાં કોઈ કલેક્ટર ઓનલાઇન નથી ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). નજીકમાં કોઈ ઓનલાઇન થશે ત્યારે આ દેખાશે.",
+        unmatchedSavedNoEligible: "વિનંતી આ ઉપકરણ પર સાચવવામાં આવી છે, પરંતુ હાલમાં {maxRadius} {kmUnit} ની અંદર પૂરતી ક્ષમતા સાથે કોઈ નજીકનો કલેક્ટર ઉપલબ્ધ નથી ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
+        statusHintUnmatchedNoBase: "આ ઉપકરણ પર સાચવેલ. નજીકનો કલેક્ટર પોતાનું સેવા સ્થાન સેટ કરે તેની રાહ જોઈ રહ્યું છે.",
+        statusHintUnmatchedNoOnline: "આ ઉપકરણ પર સાચવેલ. કલેક્ટર્સ છે, પરંતુ હાલમાં કોઈ ઓનલાઇન નથી.",
+        statusHintUnmatchedNoEligible: "આ ઉપકરણ પર સાચવેલ. 1 કિમીની અંદરના કોઈ પણ ઓનલાઇન કલેક્ટર પાસે હાલમાં પૂરતી જગ્યા (40 કિગ્રા મર્યાદા) નથી."
     },
 
     mr: {
@@ -793,7 +990,70 @@ const translations = {
         serviceBaseUnavailableError: "ठिकाणाची पडताळणी आवश्यक आहे: कलेक्टरचे सेवा-आधार GPS ठिकाण अद्याप जतन केलेले नसल्याने तुमची 1 किमी पात्रता तपासता आली नाही.",
         outOfRadiusError: "पिकअप विनंती थांबवली आहे: तुमचे GPS ठिकाण {distance} {kmUnit} दूर आहे, जे आमच्या {maxRadius} {kmUnit} सेवा क्षेत्राबाहेर आहे.",
         feedbackLocationVerificationRequired: "ठिकाणाची पडताळणी आवश्यक आहे: कृपया प्रथम तुमचे सेवा-आधार GPS ठिकाण जतन करा.",
-        feedbackRequestCoordsMissing: "स्वीकारता येत नाही: 1 किमी पडताळणीसाठी या विनंतीकडे वैध ग्राहक GPS निर्देशांक नाहीत."
+        feedbackRequestCoordsMissing: "स्वीकारता येत नाही: 1 किमी पडताळणीसाठी या विनंतीकडे वैध ग्राहक GPS निर्देशांक नाहीत.",
+        earningsTag: "कमाईचा सारांश",
+        earningsSummaryTitle: "पडताळलेली कमाई आणि संकलन",
+        totalEarningsLabel: "एकूण कमाई",
+        totalEarningsHint: "पडताळलेले दिलेले + प्रलंबित",
+        paidAmountLabel: "दिलेली रक्कम",
+        pendingAmountLabel: "प्रलंबित रक्कम",
+        todaysEarningsLabel: "आजची कमाई",
+        totalScrapCollectedLabel: "एकूण गोळा केलेला भंगार",
+        completedPickupsCountLabel: "पूर्ण झालेले पिकअप",
+        collectionHistoryTag: "संकलन इतिहास",
+        collectionHistoryTitle: "पूर्ण झालेले पिकअप आणि देयके",
+        historyFilterLabel: "फिल्टर",
+        historyFilterAll: "सर्व पूर्ण",
+        paymentPaid: "दिलेले",
+        paymentPending: "प्रलंबित",
+        historyFilterLegacy: "जुने अंदाज",
+        completeModalTag: "पडताळलेले संकलन",
+        completeModalTitle: "पिकअप पूर्ण करा आणि प्रत्यक्ष वजन भरा",
+        closeBtnTitle: "बंद करा",
+        actualTotalWeightLabel: "प्रत्यक्ष एकूण वजन",
+        calculatedFinalLabel: "मोजलेली रक्कम",
+        finalAmountInputLabel: "अंतिम रक्कम (₹) — गुणवत्तेनुसार बदलू शकता",
+        finalAmountPlaceholder: "अंतिम रक्कम (₹)",
+        paymentStatusLabel: "पेमेंट स्थिती",
+        choosePaymentStatus: "पेमेंट स्थिती निवडा",
+        confirmCompleteBtn: "पुष्टी करा आणि पिकअप जतन करा",
+        earningsLegacyCountNote: "+{count} जुना अंदाज कमाईत मोजलेला नाही",
+        noCollectionHistory: "या फिल्टरशी जुळणारे कोणतेही पूर्ण पिकअप अद्याप नाहीत.",
+        historicalEstimateBadge: "जुना अंदाज (अपडताळलेला)",
+        historicalEstimateNote: "वजन/रक्कम पडताळणीपूर्वीचा अंदाज — कमाईत मोजला जात नाही.",
+        actualWeightLabel: "प्रत्यक्ष वजन",
+        estimatedWeightShortLabel: "अंदाजे वजन",
+        finalAmountBadgeLabel: "अंतिम",
+        completedAtLabel: "पूर्ण झाले",
+        markPaidBtn: "दिलेले म्हणून चिन्हांकित करा",
+        completeModalEstPrefix: "अंदाजे",
+        customerEstLabel: "ग्राहक अंदाज",
+        completeWeightInvalidError: "कृपया प्रत्येक साहित्यासाठी वैध सकारात्मक प्रत्यक्ष वजन प्रविष्ट करा.",
+        completeFinalAmountInvalidError: "कृपया वैध अंतिम रक्कम (0 किंवा अधिक) प्रविष्ट करा.",
+        completePaymentStatusError: "पूर्ण करण्याची पुष्टी करण्यापूर्वी कृपया 'दिलेले' किंवा 'प्रलंबित' निवडा.",
+        feedbackPaymentMarkedPaid: "पेमेंट स्थिती 'दिलेले' अशी अद्यतनित केली.",
+        collectorProfileTitle: "संग्राहक प्रोफाइल",
+        collectorProfileDesc: "या ब्राउझरमध्ये सिम्युलेटेड संग्राहक खात्यांमध्ये स्विच करा किंवा नवीन प्रोफाइल तयार करा.",
+        collectorProfileLabel: "सक्रिय संग्राहक",
+        addCollectorBtn: "+ संग्राहक जोडा",
+        newCollectorPlaceholder: "संग्राहकाचे नाव प्रविष्ट करा (उदा. रमेश)",
+        saveCollectorBtn: "प्रोफाइल जतन करा",
+        cancelAddCollectorBtn: "रद्द करा",
+        collectorProfileAdded: "नवीन संग्राहक प्रोफाइल तयार करून निवडले.",
+        collectorProfileNameRequired: "कृपया संग्राहकाचे नाव प्रविष्ट करा.",
+        collectorProfileDuplicate: "या नावाचे संग्राहक प्रोफाइल आधीपासून अस्तित्वात आहे.",
+        collectorOnlineShort: "ऑनलाइन",
+        collectorOfflineShort: "ऑफलाइन",
+        assignedToOtherError: "ही पिकअप विनंती आधीच दुसऱ्या संग्राहकाने स्वीकारली आहे.",
+        feedbackAssignedOther: "हा पिकअप दुसऱ्या संग्राहक प्रोफाइलचा आहे.",
+        feedbackAlreadyRejected: "स्वीकारता येत नाही: तुम्ही ही पिकअप विनंती आधीच नाकारली आहे.",
+        statusUnmatched: "जुळणी प्रलंबित",
+        unmatchedSavedNoBase: "विनंती या डिव्हाइसवर जतन केली आहे, परंतु अद्याप कोणत्याही संग्राहकाचे सेवा ठिकाण जतन केलेले नाही ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). जवळचा संग्राहक तयार झाल्यावर जुळणी होईल.",
+        unmatchedSavedNoOnline: "विनंती या डिव्हाइसवर जतन केली आहे, परंतु सध्या कोणताही संग्राहक ऑनलाइन नाही ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). जवळ कोणी ऑनलाइन आल्यावर ही विनंती दिसेल.",
+        unmatchedSavedNoEligible: "विनंती या डिव्हाइसवर जतन केली आहे, परंतु सध्या {maxRadius} {kmUnit} च्या आत पुरेशी क्षमता असलेला जवळचा संग्राहक उपलब्ध नाही ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
+        statusHintUnmatchedNoBase: "या डिव्हाइसवर जतन केले आहे. जवळच्या संग्राहकाने सेवा ठिकाण सेट करण्याची प्रतीक्षा आहे.",
+        statusHintUnmatchedNoOnline: "या डिव्हाइसवर जतन केले आहे. संग्राहक आहेत, पण सध्या कोणीही ऑनलाइन नाही.",
+        statusHintUnmatchedNoEligible: "या डिव्हाइसवर जतन केले आहे. 1 किमी मधील कोणत्याही ऑनलाइन संग्राहकाकडे सध्या पुरेशी जागा (40 किग्रॅ मर्यादा) नाही."
     },
 
     pa: {
@@ -984,7 +1244,70 @@ const translations = {
         serviceBaseUnavailableError: "ਟਿਕਾਣੇ ਦੀ ਪੁਸ਼ਟੀ ਲੋੜੀਂਦੀ ਹੈ: ਅਜੇ ਤੱਕ ਕਲੈਕਟਰ ਦਾ ਸਰਵਿਸ-ਬੇਸ GPS ਟਿਕਾਣਾ ਸੇਵ ਨਹੀਂ ਹੋਇਆ, ਇਸ ਲਈ ਤੁਹਾਡੀ 1 ਕਿਲੋਮੀਟਰ ਯੋਗਤਾ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋ ਸਕੀ।",
         outOfRadiusError: "ਪਿਕਅੱਪ ਬੇਨਤੀ ਰੋਕੀ ਗਈ: ਤੁਹਾਡਾ GPS ਟਿਕਾਣਾ {distance} {kmUnit} ਦੂਰ ਹੈ, ਜੋ ਸਾਡੇ {maxRadius} {kmUnit} ਸੇਵਾ ਘੇਰੇ ਤੋਂ ਬਾਹਰ ਹੈ।",
         feedbackLocationVerificationRequired: "ਟਿਕਾਣੇ ਦੀ ਪੁਸ਼ਟੀ ਲੋੜੀਂਦੀ ਹੈ: ਕਿਰਪਾ ਕਰਕੇ ਪਹਿਲਾਂ ਆਪਣਾ ਸਰਵਿਸ-ਬੇਸ GPS ਟਿਕਾਣਾ ਸੇਵ ਕਰੋ।",
-        feedbackRequestCoordsMissing: "ਮਨਜ਼ੂਰ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ: ਇਸ ਬੇਨਤੀ ਵਿੱਚ 1 ਕਿਲੋਮੀਟਰ ਪੁਸ਼ਟੀ ਲਈ ਵੈਧ ਗਾਹਕ GPS ਨਿਰਦੇਸ਼ਾਂਕ ਨਹੀਂ ਹਨ।"
+        feedbackRequestCoordsMissing: "ਮਨਜ਼ੂਰ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ: ਇਸ ਬੇਨਤੀ ਵਿੱਚ 1 ਕਿਲੋਮੀਟਰ ਪੁਸ਼ਟੀ ਲਈ ਵੈਧ ਗਾਹਕ GPS ਨਿਰਦੇਸ਼ਾਂਕ ਨਹੀਂ ਹਨ।",
+        earningsTag: "ਕਮਾਈ ਦਾ ਸਾਰ",
+        earningsSummaryTitle: "ਪ੍ਰਮਾਣਿਤ ਕਮਾਈ ਅਤੇ ਸੰਗ੍ਰਹਿ",
+        totalEarningsLabel: "ਕੁੱਲ ਕਮਾਈ",
+        totalEarningsHint: "ਪ੍ਰਮਾਣਿਤ ਭੁਗਤਾਨ + ਬਕਾਇਆ",
+        paidAmountLabel: "ਭੁਗਤਾਨ ਕੀਤੀ ਰਕਮ",
+        pendingAmountLabel: "ਬਕਾਇਆ ਰਕਮ",
+        todaysEarningsLabel: "ਅੱਜ ਦੀ ਕਮਾਈ",
+        totalScrapCollectedLabel: "ਕੁੱਲ ਇਕੱਠਾ ਕੀਤਾ ਕਬਾੜ",
+        completedPickupsCountLabel: "ਪੂਰੇ ਹੋਏ ਪਿਕਅੱਪ",
+        collectionHistoryTag: "ਸੰਗ੍ਰਹਿ ਇਤਿਹਾਸ",
+        collectionHistoryTitle: "ਪੂਰੇ ਹੋਏ ਪਿਕਅੱਪ ਅਤੇ ਭੁਗਤਾਨ",
+        historyFilterLabel: "ਫਿਲਟਰ",
+        historyFilterAll: "ਸਾਰੇ ਪੂਰੇ ਹੋਏ",
+        paymentPaid: "ਭੁਗਤਾਨ ਹੋਇਆ",
+        paymentPending: "ਬਕਾਇਆ",
+        historyFilterLegacy: "ਪੁਰਾਣੇ ਅੰਦਾਜ਼ੇ",
+        completeModalTag: "ਪ੍ਰਮਾਣਿਤ ਸੰਗ੍ਰਹਿ",
+        completeModalTitle: "ਪਿਕਅੱਪ ਪੂਰਾ ਕਰੋ ਅਤੇ ਅਸਲ ਭਾਰ ਦਰਜ ਕਰੋ",
+        closeBtnTitle: "ਬੰਦ ਕਰੋ",
+        actualTotalWeightLabel: "ਅਸਲ ਕੁੱਲ ਭਾਰ",
+        calculatedFinalLabel: "ਗਣਨਾ ਕੀਤੀ ਰਕਮ",
+        finalAmountInputLabel: "ਅੰਤਿਮ ਰਕਮ (₹) — ਗੁਣਵੱਤਾ ਅਨੁਸਾਰ ਬਦਲ ਸਕਦੇ ਹੋ",
+        finalAmountPlaceholder: "ਅੰਤਿਮ ਰਕਮ (₹)",
+        paymentStatusLabel: "ਭੁਗਤਾਨ ਸਥਿਤੀ",
+        choosePaymentStatus: "ਭੁਗਤਾਨ ਸਥਿਤੀ ਚੁਣੋ",
+        confirmCompleteBtn: "ਪੁਸ਼ਟੀ ਕਰੋ ਅਤੇ ਪਿਕਅੱਪ ਸੇਵ ਕਰੋ",
+        earningsLegacyCountNote: "+{count} ਪੁਰਾਣੇ ਅੰਦਾਜ਼ੇ ਕਮਾਈ ਵਿੱਚ ਸ਼ਾਮਲ ਨਹੀਂ ਹਨ",
+        noCollectionHistory: "ਇਸ ਫਿਲਟਰ ਨਾਲ ਮੇਲ ਖਾਂਦਾ ਕੋਈ ਪੂਰਾ ਪਿਕਅੱਪ ਅਜੇ ਨਹੀਂ ਹੈ।",
+        historicalEstimateBadge: "ਪੁਰਾਣਾ ਅੰਦਾਜ਼ਾ (ਗੈਰ-ਪ੍ਰਮਾਣਿਤ)",
+        historicalEstimateNote: "ਭਾਰ/ਰਕਮ ਦੀ ਪੁਸ਼ਟੀ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਅੰਦਾਜ਼ਾ — ਕਮਾਈ ਵਿੱਚ ਨਹੀਂ ਗਿਣਿਆ ਗਿਆ।",
+        actualWeightLabel: "ਅਸਲ ਭਾਰ",
+        estimatedWeightShortLabel: "ਅੰਦਾਜ਼ਨ ਭਾਰ",
+        finalAmountBadgeLabel: "ਅੰਤਿਮ",
+        completedAtLabel: "ਪੂਰਾ ਹੋਇਆ",
+        markPaidBtn: "ਭੁਗਤਾਨ ਹੋਇਆ ਮਾਰਕ ਕਰੋ",
+        completeModalEstPrefix: "ਅੰਦਾਜ਼ਾ",
+        customerEstLabel: "ਗਾਹਕ ਦਾ ਅੰਦਾਜ਼ਾ",
+        completeWeightInvalidError: "ਕਿਰਪਾ ਕਰਕੇ ਹਰ ਸਮੱਗਰੀ ਲਈ ਸਹੀ ਸਕਾਰਾਤਮਕ ਅਸਲ ਭਾਰ ਦਰਜ ਕਰੋ।",
+        completeFinalAmountInvalidError: "ਕਿਰਪਾ ਕਰਕੇ ਸਹੀ ਅੰਤਿਮ ਰਕਮ (0 ਜਾਂ ਵੱਧ) ਦਰਜ ਕਰੋ।",
+        completePaymentStatusError: "ਪੂਰਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਕਿਰਪਾ ਕਰਕੇ 'ਭੁਗਤਾਨ ਹੋਇਆ' ਜਾਂ 'ਬਕਾਇਆ' ਚੁਣੋ।",
+        feedbackPaymentMarkedPaid: "ਭੁਗਤਾਨ ਸਥਿਤੀ 'ਭੁਗਤਾਨ ਹੋਇਆ' ਵਿੱਚ ਅੱਪਡੇਟ ਹੋ ਗਈ।",
+        collectorProfileTitle: "ਕਲੈਕਟਰ ਪ੍ਰੋਫ਼ਾਈਲ",
+        collectorProfileDesc: "ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਸਿਮੂਲੇਟ ਕੀਤੇ ਕਲੈਕਟਰ ਖਾਤਿਆਂ ਵਿਚਕਾਰ ਬਦਲੋ ਜਾਂ ਨਵੀਂ ਪ੍ਰੋਫ਼ਾਈਲ ਬਣਾਓ।",
+        collectorProfileLabel: "ਸਰਗਰਮ ਕਲੈਕਟਰ",
+        addCollectorBtn: "+ ਕਲੈਕਟਰ ਸ਼ਾਮਲ ਕਰੋ",
+        newCollectorPlaceholder: "ਕਲੈਕਟਰ ਦਾ ਨਾਮ ਦਰਜ ਕਰੋ (ਜਿਵੇਂ, ਰਮੇਸ਼)",
+        saveCollectorBtn: "ਪ੍ਰੋਫ਼ਾਈਲ ਸੁਰੱਖਿਅਤ ਕਰੋ",
+        cancelAddCollectorBtn: "ਰੱਦ ਕਰੋ",
+        collectorProfileAdded: "ਨਵੀਂ ਕਲੈਕਟਰ ਪ੍ਰੋਫ਼ਾਈਲ ਬਣਾਈ ਅਤੇ ਚੁਣੀ ਗਈ।",
+        collectorProfileNameRequired: "ਕਿਰਪਾ ਕਰਕੇ ਕਲੈਕਟਰ ਦਾ ਨਾਮ ਦਰਜ ਕਰੋ।",
+        collectorProfileDuplicate: "ਇਸ ਨਾਮ ਵਾਲੀ ਕਲੈਕਟਰ ਪ੍ਰੋਫ਼ਾਈਲ ਪਹਿਲਾਂ ਹੀ ਮੌਜੂਦ ਹੈ।",
+        collectorOnlineShort: "ਆਨਲਾਈਨ",
+        collectorOfflineShort: "ਆਫ਼ਲਾਈਨ",
+        assignedToOtherError: "ਇਹ ਪਿਕਅੱਪ ਬੇਨਤੀ ਪਹਿਲਾਂ ਹੀ ਕਿਸੇ ਹੋਰ ਕਲੈਕਟਰ ਵੱਲੋਂ ਸਵੀਕਾਰ ਕਰ ਲਈ ਗਈ ਹੈ।",
+        feedbackAssignedOther: "ਇਹ ਪਿਕਅੱਪ ਕਿਸੇ ਹੋਰ ਕਲੈਕਟਰ ਪ੍ਰੋਫ਼ਾਈਲ ਨਾਲ ਸੰਬੰਧਿਤ ਹੈ।",
+        feedbackAlreadyRejected: "ਸਵੀਕਾਰ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ: ਤੁਸੀਂ ਇਸ ਪਿਕਅੱਪ ਬੇਨਤੀ ਨੂੰ ਪਹਿਲਾਂ ਹੀ ਰੱਦ ਕਰ ਚੁੱਕੇ ਹੋ।",
+        statusUnmatched: "ਮਿਲਾਪ ਬਾਕੀ",
+        unmatchedSavedNoBase: "ਬੇਨਤੀ ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ ਕਰ ਲਈ ਗਈ ਹੈ, ਪਰ ਅਜੇ ਤੱਕ ਕਿਸੇ ਕਲੈਕਟਰ ਦਾ ਸੇਵਾ ਟਿਕਾਣਾ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਹੈ ({totalWeight} {kgUnit} • {estPrefix} ₹{est})। ਨੇੜਲਾ ਕਲੈਕਟਰ ਤਿਆਰ ਹੋਣ ਤੇ ਇਸਦਾ ਮਿਲਾਪ ਹੋਵੇਗਾ।",
+        unmatchedSavedNoOnline: "ਬੇਨਤੀ ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ ਕਰ ਲਈ ਗਈ ਹੈ, ਪਰ ਇਸ ਸਮੇਂ ਕੋਈ ਕਲੈਕਟਰ ਆਨਲਾਈਨ ਨਹੀਂ ਹੈ ({totalWeight} {kgUnit} • {estPrefix} ₹{est})। ਨੇੜੇ ਕੋਈ ਆਨਲਾਈਨ ਆਉਣ ਤੇ ਇਹ ਦਿਖੇਗੀ।",
+        unmatchedSavedNoEligible: "ਬੇਨਤੀ ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ ਕਰ ਲਈ ਗਈ ਹੈ, ਪਰ ਇਸ ਵੇਲੇ {maxRadius} {kmUnit} ਦੇ ਅੰਦਰ ਲੋੜੀਂਦੀ ਸਮਰੱਥਾ ਵਾਲਾ ਕੋਈ ਨੇੜਲਾ ਕਲੈਕਟਰ ਉਪਲਬਧ ਨਹੀਂ ਹੈ ({totalWeight} {kgUnit} • {estPrefix} ₹{est})।",
+        statusHintUnmatchedNoBase: "ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ। ਨੇੜਲੇ ਕਲੈਕਟਰ ਵੱਲੋਂ ਸੇਵਾ ਟਿਕਾਣਾ ਸੈੱਟ ਕਰਨ ਦੀ ਉਡੀਕ ਹੈ।",
+        statusHintUnmatchedNoOnline: "ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ। ਕਲੈਕਟਰ ਮੌਜੂਦ ਹਨ, ਪਰ ਇਸ ਸਮੇਂ ਕੋਈ ਆਨਲਾਈਨ ਨਹੀਂ ਹੈ।",
+        statusHintUnmatchedNoEligible: "ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੁਰੱਖਿਅਤ। 1 ਕਿਲੋਮੀਟਰ ਦੇ ਅੰਦਰ ਕਿਸੇ ਵੀ ਆਨਲਾਈਨ ਕਲੈਕਟਰ ਕੋਲ ਇਸ ਸਮੇਂ ਕਾਫ਼ੀ ਥਾਂ (40 ਕਿਲੋ ਸੀਮਾ) ਨਹੀਂ ਹੈ।"
     },
 
     bn: {
@@ -1175,7 +1498,70 @@ const translations = {
         serviceBaseUnavailableError: "অবস্থান যাচাইকরণ প্রয়োজন: এখনো সংগ্রাহকের সার্ভিস-বেস GPS অবস্থান সংরক্ষিত না থাকায় আপনার ১ কিমি যোগ্যতা যাচাই করা যায়নি।",
         outOfRadiusError: "পিকআপের অনুরোধ আটকে দেওয়া হয়েছে: আপনার GPS অবস্থান {distance} {kmUnit} দূরে, যা আমাদের {maxRadius} {kmUnit} পরিষেবা সীমার বাইরে।",
         feedbackLocationVerificationRequired: "অবস্থান যাচাইকরণ প্রয়োজন: অনুগ্রহ করে প্রথমে আপনার সার্ভিস-বেস GPS অবস্থান সংরক্ষণ করুন।",
-        feedbackRequestCoordsMissing: "গ্রহণ করা যাবে না: ১ কিমি যাচাইয়ের জন্য এই অনুরোধে বৈধ গ্রাহক GPS স্থানাঙ্ক নেই।"
+        feedbackRequestCoordsMissing: "গ্রহণ করা যাবে না: ১ কিমি যাচাইয়ের জন্য এই অনুরোধে বৈধ গ্রাহক GPS স্থানাঙ্ক নেই।",
+        earningsTag: "আয়ের সারাংশ",
+        earningsSummaryTitle: "যাচাইকৃত আয় ও সংগ্রহ",
+        totalEarningsLabel: "মোট আয়",
+        totalEarningsHint: "যাচাইকৃত পরিশোধিত + বকেয়া",
+        paidAmountLabel: "পরিশোধিত অর্থ",
+        pendingAmountLabel: "বকেয়া অর্থ",
+        todaysEarningsLabel: "আজকের আয়",
+        totalScrapCollectedLabel: "মোট সংগৃহীত স্ক্র্যাপ",
+        completedPickupsCountLabel: "সম্পন্ন পিকআপ",
+        collectionHistoryTag: "সংগ্রহের ইতিহাস",
+        collectionHistoryTitle: "সম্পন্ন পিকআপ ও পেমেন্ট",
+        historyFilterLabel: "ফিল্টার",
+        historyFilterAll: "সব সম্পন্ন",
+        paymentPaid: "পরিশোধিত",
+        paymentPending: "বকেয়া",
+        historyFilterLegacy: "পুরোনো আনুমানিক হিসাব",
+        completeModalTag: "যাচাইকৃত সংগ্রহ",
+        completeModalTitle: "পিকআপ সম্পন্ন করুন ও প্রকৃত ওজন লিখুন",
+        closeBtnTitle: "বন্ধ করুন",
+        actualTotalWeightLabel: "প্রকৃত মোট ওজন",
+        calculatedFinalLabel: "হিসাবকৃত পরিমাণ",
+        finalAmountInputLabel: "চূড়ান্ত পরিমাণ (₹) — মান অনুযায়ী পরিবর্তনযোগ্য",
+        finalAmountPlaceholder: "চূড়ান্ত পরিমাণ (₹)",
+        paymentStatusLabel: "পেমেন্টের অবস্থা",
+        choosePaymentStatus: "পেমেন্টের অবস্থা নির্বাচন করুন",
+        confirmCompleteBtn: "নিশ্চিত করে পিকআপ সংরক্ষণ করুন",
+        earningsLegacyCountNote: "+{count}টি পুরোনো আনুমানিক হিসাব আয়ে গণনা করা হয়নি",
+        noCollectionHistory: "এই ফিল্টারের সাথে মেলে এমন কোনো সম্পন্ন পিকআপ এখনো নেই।",
+        historicalEstimateBadge: "পুরোনো আনুমানিক (অযাচাইকৃত)",
+        historicalEstimateNote: "ওজন/পরিমাণ যাচাইয়ের আগের আনুমানিক হিসাব — আয়ে ধরা হয়নি।",
+        actualWeightLabel: "প্রকৃত ওজন",
+        estimatedWeightShortLabel: "আনুমানিক ওজন",
+        finalAmountBadgeLabel: "চূড়ান্ত",
+        completedAtLabel: "সম্পন্ন হয়েছে",
+        markPaidBtn: "পরিশোধিত হিসেবে চিহ্নিত করুন",
+        completeModalEstPrefix: "আনুমানিক",
+        customerEstLabel: "গ্রাহকের অনুমান",
+        completeWeightInvalidError: "অনুগ্রহ করে প্রতিটি সামগ্রীর জন্য বৈধ ধনাত্মক প্রকৃত ওজন লিখুন।",
+        completeFinalAmountInvalidError: "অনুগ্রহ করে বৈধ চূড়ান্ত পরিমাণ (০ বা তার বেশি) লিখুন।",
+        completePaymentStatusError: "সম্পন্ন নিশ্চিত করার আগে অনুগ্রহ করে 'পরিশোধিত' বা 'বকেয়া' নির্বাচন করুন।",
+        feedbackPaymentMarkedPaid: "পেমেন্টের অবস্থা 'পরিশোধিত' হিসেবে আপডেট হয়েছে।",
+        collectorProfileTitle: "সংগ্রাহক প্রোফাইল",
+        collectorProfileDesc: "এই ব্রাউজারে সিমুলেটেড সংগ্রাহক অ্যাকাউন্টগুলির মধ্যে পরিবর্তন করুন বা নতুন প্রোফাইল তৈরি করুন।",
+        collectorProfileLabel: "সক্রিয় সংগ্রাহক",
+        addCollectorBtn: "+ সংগ্রাহক যোগ করুন",
+        newCollectorPlaceholder: "সংগ্রাহকের নাম লিখুন (যেমন, রমেশ)",
+        saveCollectorBtn: "প্রোফাইল সংরক্ষণ করুন",
+        cancelAddCollectorBtn: "বাতিল করুন",
+        collectorProfileAdded: "নতুন সংগ্রাহক প্রোফাইল তৈরি এবং নির্বাচিত হয়েছে।",
+        collectorProfileNameRequired: "অনুগ্রহ করে সংগ্রাহকের নাম লিখুন।",
+        collectorProfileDuplicate: "এই নামের একটি সংগ্রাহক প্রোফাইল ইতিমধ্যেই রয়েছে।",
+        collectorOnlineShort: "অনলাইন",
+        collectorOfflineShort: "অফলাইন",
+        assignedToOtherError: "এই পিকআপ অনুরোধটি ইতিমধ্যেই অন্য সংগ্রাহক গ্রহণ করেছেন।",
+        feedbackAssignedOther: "এই পিকআপটি অন্য সংগ্রাহক প্রোফাইলের অধীনে রয়েছে।",
+        feedbackAlreadyRejected: "গ্রহণ করা যাবে না: আপনি ইতিমধ্যেই এই পিকআপ অনুরোধটি প্রত্যাখ্যান করেছেন।",
+        statusUnmatched: "অমিলিত",
+        unmatchedSavedNoBase: "অনুরোধটি এই ডিভাইসে সংরক্ষিত হয়েছে, তবে এখনো কোনো সংগ্রাহকের পরিষেবা অবস্থান সংরক্ষিত হয়নি ({totalWeight} {kgUnit} • {estPrefix} ₹{est})। কাছাকাছি কোনো সংগ্রাহক প্রস্তুত হলে মিলানো হবে।",
+        unmatchedSavedNoOnline: "অনুরোধটি এই ডিভাইসে সংরক্ষিত হয়েছে, তবে এই মুহূর্তে কোনো সংগ্রাহক অনলাইনে নেই ({totalWeight} {kgUnit} • {estPrefix} ₹{est})। আশেপাশে কেউ অনলাইন হলে এটি দেখা যাবে।",
+        unmatchedSavedNoEligible: "অনুরোধটি এই ডিভাইসে সংরক্ষিত হয়েছে, তবে এই মুহূর্তে {maxRadius} {kmUnit}-এর মধ্যে পর্যাপ্ত ধারণক্ষমতাসহ কোনো কাছাকাছি সংগ্রাহক পাওয়া যায়নি ({totalWeight} {kgUnit} • {estPrefix} ₹{est})।",
+        statusHintUnmatchedNoBase: "এই ডিভাইসে সংরক্ষিত। কাছাকাছি সংগ্রাহকের পরিষেবা অবস্থান সেট করার অপেক্ষায়।",
+        statusHintUnmatchedNoOnline: "এই ডিভাইসে সংরক্ষিত। সংগ্রাহক রয়েছে, কিন্তু এই মুহূর্তে কেউ অনলাইনে নেই।",
+        statusHintUnmatchedNoEligible: "এই ডিভাইসে সংরক্ষিত। ১ কিমির মধ্যে কোনো অনলাইন সংগ্রাহকের কাছে বর্তমানে পর্যাপ্ত জায়গা (৪০ কেজি সীমা) নেই।"
     },
 
     ta: {
@@ -1366,7 +1752,70 @@ const translations = {
         serviceBaseUnavailableError: "இருப்பிடச் சரிபார்ப்பு தேவை: சேகரிப்பாளரின் சேவை-அடிப்படை GPS இடம் இன்னும் சேமிக்கப்படாததால், உங்கள் 1 கி.மீ தகுதியைச் சரிபார்க்க முடியவில்லை.",
         outOfRadiusError: "பிக்கப் கோரிக்கை தடுக்கப்பட்டது: உங்கள் GPS இடம் {distance} {kmUnit} தொலைவில் உள்ளது, இது எங்கள் {maxRadius} {kmUnit} சேவை எல்லைக்கு வெளியே உள்ளது.",
         feedbackLocationVerificationRequired: "இருப்பிடச் சரிபார்ப்பு தேவை: முதலில் உங்கள் சேவை-அடிப்படை GPS இடத்தைச் சேமிக்கவும்.",
-        feedbackRequestCoordsMissing: "ஏற்க முடியாது: 1 கி.மீ சரிபார்ப்புக்கு தேவையான சரியான வாடிக்கையாளர் GPS ஆயத்தொலைவுகள் இந்தக் கோரிக்கையில் இல்லை."
+        feedbackRequestCoordsMissing: "ஏற்க முடியாது: 1 கி.மீ சரிபார்ப்புக்கு தேவையான சரியான வாடிக்கையாளர் GPS ஆயத்தொலைவுகள் இந்தக் கோரிக்கையில் இல்லை.",
+        earningsTag: "வருமான சுருக்கம்",
+        earningsSummaryTitle: "சரிபார்க்கப்பட்ட வருமானம் & சேகரிப்புகள்",
+        totalEarningsLabel: "மொத்த வருமானம்",
+        totalEarningsHint: "சரிபார்க்கப்பட்ட செலுத்தப்பட்டது + நிலுவை",
+        paidAmountLabel: "செலுத்தப்பட்ட தொகை",
+        pendingAmountLabel: "நிலுவைத் தொகை",
+        todaysEarningsLabel: "இன்றைய வருமானம்",
+        totalScrapCollectedLabel: "சேகரிக்கப்பட்ட மொத்த பழைய பொருள்",
+        completedPickupsCountLabel: "முடிந்த பிக்கப்புகள்",
+        collectionHistoryTag: "சேகரிப்பு வரலாறு",
+        collectionHistoryTitle: "முடிந்த பிக்கப்புகள் & கட்டணங்கள்",
+        historyFilterLabel: "வடிகட்டி",
+        historyFilterAll: "முடிந்தவை அனைத்தும்",
+        paymentPaid: "செலுத்தப்பட்டது",
+        paymentPending: "நிலுவையில்",
+        historyFilterLegacy: "பழைய மதிப்பீடுகள்",
+        completeModalTag: "சரிபார்க்கப்பட்ட சேகரிப்பு",
+        completeModalTitle: "பிக்கப்பை முடித்து உண்மையான எடையை உள்ளிடவும்",
+        closeBtnTitle: "மூடு",
+        actualTotalWeightLabel: "உண்மையான மொத்த எடை",
+        calculatedFinalLabel: "கணக்கிடப்பட்ட தொகை",
+        finalAmountInputLabel: "இறுதித் தொகை (₹) — தரத்திற்கேற்ப மாற்றலாம்",
+        finalAmountPlaceholder: "இறுதித் தொகை (₹)",
+        paymentStatusLabel: "கட்டண நிலை",
+        choosePaymentStatus: "கட்டண நிலையைத் தேர்ந்தெடுக்கவும்",
+        confirmCompleteBtn: "உறுதிசெய்து பிக்கப்பைச் சேமிக்கவும்",
+        earningsLegacyCountNote: "+{count} பழைய மதிப்பீடு(கள்) வருமானத்தில் சேர்க்கப்படவில்லை",
+        noCollectionHistory: "இந்த வடிகட்டிக்குப் பொருந்தும் முடிந்த பிக்கப்புகள் எதுவும் இல்லை.",
+        historicalEstimateBadge: "பழைய மதிப்பீடு (சரிபார்க்கப்படாதது)",
+        historicalEstimateNote: "எடை/தொகை சரிபார்ப்புக்கு முந்தைய மதிப்பீடு — வருமானத்தில் சேர்க்கப்படாது.",
+        actualWeightLabel: "உண்மையான எடை",
+        estimatedWeightShortLabel: "மதிப்பீட்டு எடை",
+        finalAmountBadgeLabel: "இறுதி",
+        completedAtLabel: "முடிந்தது",
+        markPaidBtn: "செலுத்தப்பட்டதாகக் குறி",
+        completeModalEstPrefix: "மதிப்பீடு",
+        customerEstLabel: "வாடிக்கையாளர் மதிப்பீடு",
+        completeWeightInvalidError: "தயவுசெய்து ஒவ்வொரு பொருளுக்கும் சரியான நேர்மறை உண்மையான எடையை உள்ளிடவும்.",
+        completeFinalAmountInvalidError: "தயவுசெய்து சரியான இறுதித் தொகையை (0 அல்லது அதற்கு மேல்) உள்ளிடவும்.",
+        completePaymentStatusError: "முடிப்பதற்கு முன் 'செலுத்தப்பட்டது' அல்லது 'நிலுவையில்' என்பதைத் தேர்ந்தெடுக்கவும்.",
+        feedbackPaymentMarkedPaid: "கட்டண நிலை 'செலுத்தப்பட்டது' எனப் புதுப்பிக்கப்பட்டது.",
+        collectorProfileTitle: "சேகரிப்பாளர் சுயவிவரம்",
+        collectorProfileDesc: "இந்த உலாவியில் உள்ள உருவகப்படுத்தப்பட்ட சேகரிப்பாளர் கணக்குகளுக்கு இடையே மாறவும் அல்லது புதிய சுயவிவரத்தை உருவாக்கவும்.",
+        collectorProfileLabel: "செயலில் உள்ள சேகரிப்பாளர்",
+        addCollectorBtn: "+ சேகரிப்பாளரைச் சேர்க்கவும்",
+        newCollectorPlaceholder: "சேகரிப்பாளர் பெயரை உள்ளிடவும் (எ.கா., ரமேஷ்)",
+        saveCollectorBtn: "சுயவிவரத்தைச் சேமி",
+        cancelAddCollectorBtn: "ரத்துசெய்",
+        collectorProfileAdded: "புதிய சேகரிப்பாளர் சுயவிவரம் உருவாக்கப்பட்டுத் தேர்ந்தெடுக்கப்பட்டது.",
+        collectorProfileNameRequired: "தயவுசெய்து சேகரிப்பாளர் பெயரை உள்ளிடவும்.",
+        collectorProfileDuplicate: "இந்தப் பெயரில் ஏற்கனவே ஒரு சேகரிப்பாளர் சுயவிவரம் உள்ளது.",
+        collectorOnlineShort: "ஆன்லைன்",
+        collectorOfflineShort: "ஆஃப்லைன்",
+        assignedToOtherError: "இந்த பிக்கப் கோரிக்கையை ஏற்கனவே வேறொரு சேகரிப்பாளர் ஏற்றுக்கொண்டார்.",
+        feedbackAssignedOther: "இந்த பிக்கப் வேறொரு சேகரிப்பாளர் சுயவிவரத்திற்கு உரியது.",
+        feedbackAlreadyRejected: "ஏற்க முடியாது: இந்த பிக்கப் கோரிக்கையை நீங்கள் ஏற்கனவே நிராகரித்துவிட்டீர்கள்.",
+        statusUnmatched: "பொருத்தப்படவில்லை",
+        unmatchedSavedNoBase: "கோரிக்கை இந்தச் சாதனத்தில் சேமிக்கப்பட்டது, ஆனால் இன்னும் எந்த சேகரிப்பாளரின் சேவை இடமும் சேமிக்கப்படவில்லை ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). அருகிலுள்ள சேகரிப்பாளர் தயாரானதும் பொருத்தப்படும்.",
+        unmatchedSavedNoOnline: "கோரிக்கை இந்தச் சாதனத்தில் சேமிக்கப்பட்டது, ஆனால் இப்போது எந்த சேகரிப்பாளரும் ஆன்லைனில் இல்லை ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). அருகில் யாராவது ஆன்லைனில் வந்ததும் தோன்றும்.",
+        unmatchedSavedNoEligible: "கோரிக்கை இந்தச் சாதனத்தில் சேமிக்கப்பட்டது, ஆனால் இப்போது {maxRadius} {kmUnit} சுற்றளவில் போதுமான இடவசதியுள்ள அருகிலுள்ள சேகரிப்பாளர் யாரும் இல்லை ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
+        statusHintUnmatchedNoBase: "இந்தச் சாதனத்தில் சேமிக்கப்பட்டது. அருகிலுள்ள சேகரிப்பாளர் சேவை இடத்தை அமைக்கக் காத்திருக்கிறது.",
+        statusHintUnmatchedNoOnline: "இந்தச் சாதனத்தில் சேமிக்கப்பட்டது. சேகரிப்பாளர்கள் உள்ளனர், ஆனால் இப்போது யாரும் ஆன்லைனில் இல்லை.",
+        statusHintUnmatchedNoEligible: "இந்தச் சாதனத்தில் சேமிக்கப்பட்டது. 1 கி.மீ.க்குள் உள்ள ஆன்லைன் சேகரிப்பாளர்களிடம் இப்போது போதிய இடமில்லை (40 கிலோ வரம்பு)."
     },
 
     te: {
@@ -1557,7 +2006,70 @@ const translations = {
         serviceBaseUnavailableError: "స్థాన ధృవీకరణ అవసరం: కలెక్టర్ సర్వీస్-బేస్ GPS స్థానం ఇంకా సేవ్ చేయబడనందున మీ 1 కి.మీ అర్హతను ధృవీకరించలేము.",
         outOfRadiusError: "పికప్ అభ్యర్థన నిరోధించబడింది: మీ GPS స్థానం {distance} {kmUnit} దూరంలో ఉంది, ఇది మా {maxRadius} {kmUnit} సేవా పరిధి వెలుపల ఉంది.",
         feedbackLocationVerificationRequired: "స్థాన ధృవీకరణ అవసరం: దయచేసి ముందుగా మీ సర్వీస్-బేస్ GPS స్థానాన్ని సేవ్ చేయండి.",
-        feedbackRequestCoordsMissing: "ఆమోదించలేము: 1 కి.మీ ధృవీకరణ కోసం ఈ అభ్యర్థనలో చెల్లుబాటు అయ్యే కస్టమర్ GPS కోఆర్డినేట్లు లేవు."
+        feedbackRequestCoordsMissing: "ఆమోదించలేము: 1 కి.మీ ధృవీకరణ కోసం ఈ అభ్యర్థనలో చెల్లుబాటు అయ్యే కస్టమర్ GPS కోఆర్డినేట్లు లేవు.",
+        earningsTag: "సంపాదన సారాంశం",
+        earningsSummaryTitle: "ధృవీకరించబడిన సంపాదన & సేకరణలు",
+        totalEarningsLabel: "మొత్తం సంపాదన",
+        totalEarningsHint: "ధృవీకరించబడిన చెల్లించిన + పెండింగ్",
+        paidAmountLabel: "చెల్లించిన మొత్తం",
+        pendingAmountLabel: "పెండింగ్ మొత్తం",
+        todaysEarningsLabel: "నేటి సంపాదన",
+        totalScrapCollectedLabel: "సేకరించిన మొత్తం స్క్రాప్",
+        completedPickupsCountLabel: "పూర్తయిన పికప్‌లు",
+        collectionHistoryTag: "సేకరణ చరిత్ర",
+        collectionHistoryTitle: "పూర్తయిన పికప్‌లు & చెల్లింపులు",
+        historyFilterLabel: "ఫిల్టర్",
+        historyFilterAll: "అన్ని పూర్తయినవి",
+        paymentPaid: "చెల్లించబడింది",
+        paymentPending: "పెండింగ్",
+        historyFilterLegacy: "పాత అంచనాలు",
+        completeModalTag: "ధృవీకరించబడిన సేకరణ",
+        completeModalTitle: "పికప్ పూర్తి చేసి అసలు బరువు నమోదు చేయండి",
+        closeBtnTitle: "మూసివేయండి",
+        actualTotalWeightLabel: "అసలు మొత్తం బరువు",
+        calculatedFinalLabel: "లెక్కించిన మొత్తం",
+        finalAmountInputLabel: "తుది మొత్తం (₹) — నాణ్యతకు అనుగుణంగా మార్చవచ్చు",
+        finalAmountPlaceholder: "తుది మొత్తం (₹)",
+        paymentStatusLabel: "చెల్లింపు స్థితి",
+        choosePaymentStatus: "చెల్లింపు స్థితిని ఎంచుకోండి",
+        confirmCompleteBtn: "నిర్ధారించి పికప్ సేవ్ చేయండి",
+        earningsLegacyCountNote: "+{count} పాత అంచనా(లు) సంపాదన నుండి మినహాయించబడ్డాయి",
+        noCollectionHistory: "ఈ ఫిల్టర్‌కు సరిపోయే పూర్తయిన పికప్‌లు ఇంకా లేవు.",
+        historicalEstimateBadge: "పాత అంచనా (ధృవీకరించనిది)",
+        historicalEstimateNote: "బరువు/మొత్తం ధృవీకరణకు ముందరి అంచనా — సంపాదనలో లెక్కించబడదు.",
+        actualWeightLabel: "అసలు బరువు",
+        estimatedWeightShortLabel: "అంచనా బరువు",
+        finalAmountBadgeLabel: "తుది",
+        completedAtLabel: "పూర్తయిన సమయం",
+        markPaidBtn: "చెల్లించినట్లు గుర్తించండి",
+        completeModalEstPrefix: "అంచనా",
+        customerEstLabel: "కస్టమర్ అంచనా",
+        completeWeightInvalidError: "దయచేసి ప్రతి వస్తువుకు చెల్లుబాటు అయ్యే పాజిటివ్ అసలు బరువును నమోదు చేయండి.",
+        completeFinalAmountInvalidError: "దయచేసి చెల్లుబాటు అయ్యే తుది మొత్తాన్ని (0 లేదా అంతకంటే ఎక్కువ) నమోదు చేయండి.",
+        completePaymentStatusError: "పూర్తి చేసే ముందు దయచేసి 'చెల్లించబడింది' లేదా 'పెండింగ్' ఎంచుకోండి.",
+        feedbackPaymentMarkedPaid: "చెల్లింపు స్థితి 'చెల్లించబడింది'గా నవీకరించబడింది.",
+        collectorProfileTitle: "సేకరణదారు ప్రొఫైల్",
+        collectorProfileDesc: "ఈ బ్రౌజర్‌లో సిమ్యులేట్ చేసిన సేకరణదారు ఖాతాల మధ్య మారండి లేదా కొత్త ప్రొఫైల్‌ని సృష్టించండి.",
+        collectorProfileLabel: "క్రియాశీల సేకరణదారు",
+        addCollectorBtn: "+ సేకరణదారుని జోడించు",
+        newCollectorPlaceholder: "సేకరణదారు పేరును నమోదు చేయండి (ఉదా., రమేష్)",
+        saveCollectorBtn: "ప్రొఫైల్ సేవ్ చేయి",
+        cancelAddCollectorBtn: "రద్దు చేయి",
+        collectorProfileAdded: "కొత్త సేకరణదారు ప్రొఫైల్ సృష్టించబడింది మరియు ఎంచుకోబడింది.",
+        collectorProfileNameRequired: "దయచేసి సేకరణదారు పేరును నమోదు చేయండి.",
+        collectorProfileDuplicate: "ఈ పేరుతో సేకరణదారు ప్రొఫైల్ ఇప్పటికే ఉంది.",
+        collectorOnlineShort: "ఆన్‌లైన్",
+        collectorOfflineShort: "ఆఫ్‌లైన్",
+        assignedToOtherError: "ఈ పికప్ అభ్యర్థనను ఇప్పటికే మరొక సేకరణదారు అంగీకరించారు.",
+        feedbackAssignedOther: "ఈ పికప్ మరొక సేకరణదారు ప్రొఫైల్‌కు చెందినది.",
+        feedbackAlreadyRejected: "ఆమోదించలేము: మీరు ఈ పికప్ అభ్యర్థనను ఇప్పటికే తిరస్కరించారు.",
+        statusUnmatched: "సరిపోలలేదు",
+        unmatchedSavedNoBase: "అభ్యర్థన ఈ పరికరంలో సేవ్ చేయబడింది, కానీ ఇంకా ఏ సేకరణదారు సేవా స్థానం సేవ్ చేయబడలేదు ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). సమీప సేకరణదారు సిద్ధంగా ఉన్నప్పుడు సరిపోలుతుంది.",
+        unmatchedSavedNoOnline: "అభ్యర్థన ఈ పరికరంలో సేవ్ చేయబడింది, కానీ ప్రస్తుతం ఏ సేకరణదారు ఆన్‌లైన్‌లో లేరు ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). సమీపంలో ఎవరైనా ఆన్‌లైన్‌లోకి వచ్చినప్పుడు కనిపిస్తుంది.",
+        unmatchedSavedNoEligible: "అభ్యర్థన ఈ పరికరంలో సేవ్ చేయబడింది, కానీ ప్రస్తుతం {maxRadius} {kmUnit} లోపు తగినంత సామర్థ్యం ఉన్న సమీప సేకరణదారు అందుబాటులో లేరు ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
+        statusHintUnmatchedNoBase: "ఈ పరికరంలో సేవ్ చేయబడింది. సమీప సేకరణదారు తమ సేవా స్థానాన్ని సెట్ చేయడానికి వేచి ఉంది.",
+        statusHintUnmatchedNoOnline: "ఈ పరికరంలో సేవ్ చేయబడింది. సేకరణదారులు ఉన్నారు, కానీ ప్రస్తుతం ఎవరూ ఆన్‌లైన్‌లో లేరు.",
+        statusHintUnmatchedNoEligible: "ఈ పరికరంలో సేవ్ చేయబడింది. 1 కి.మీ లోపు ఉన్న ఆన్‌లైన్ సేకరణదారుల వద్ద ప్రస్తుతం తగినంత ఖాళీ (40 కిలోల పరిమితి) లేదు."
     },
 
     kn: {
@@ -1748,7 +2260,70 @@ const translations = {
         serviceBaseUnavailableError: "ಸ್ಥಳ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ: ಸಂಗ್ರಹಕಾರರ ಸೇವಾ-ಆಧಾರ GPS ಸ್ಥಳವನ್ನು ಇನ್ನೂ ಉಳಿಸದ ಕಾರಣ ನಿಮ್ಮ 1 ಕಿಮೀ ಅರ್ಹತೆಯನ್ನು ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
         outOfRadiusError: "ಪಿಕಪ್ ವಿನಂತಿ ತಡೆಹಿಡಿಯಲಾಗಿದೆ: ನಿಮ್ಮ GPS ಸ್ಥಳ {distance} {kmUnit} ದೂರದಲ್ಲಿದೆ, ಇದು ನಮ್ಮ {maxRadius} {kmUnit} ಸೇವಾ ವ್ಯಾಪ್ತಿಯ ಹೊರಗಿದೆ.",
         feedbackLocationVerificationRequired: "ಸ್ಥಳ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ: ದಯವಿಟ್ಟು ಮೊದಲು ನಿಮ್ಮ ಸೇವಾ-ಆಧಾರ GPS ಸ್ಥಳವನ್ನು ಉಳಿಸಿ.",
-        feedbackRequestCoordsMissing: "ಸ್ವೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: 1 ಕಿಮೀ ಪರಿಶೀಲನೆಗಾಗಿ ಈ ವಿನಂತಿಯಲ್ಲಿ ಮಾನ್ಯ ಗ್ರಾಹಕರ GPS ನಿರ್ದೇಶಾಂಕಗಳಿಲ್ಲ."
+        feedbackRequestCoordsMissing: "ಸ್ವೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: 1 ಕಿಮೀ ಪರಿಶೀಲನೆಗಾಗಿ ಈ ವಿನಂತಿಯಲ್ಲಿ ಮಾನ್ಯ ಗ್ರಾಹಕರ GPS ನಿರ್ದೇಶಾಂಕಗಳಿಲ್ಲ.",
+        earningsTag: "ಗಳಿಕೆ ಸಾರಾಂಶ",
+        earningsSummaryTitle: "ಪರಿಶೀಲಿಸಿದ ಗಳಿಕೆ ಮತ್ತು ಸಂಗ್ರಹಣೆ",
+        totalEarningsLabel: "ಒಟ್ಟು ಗಳಿಕೆ",
+        totalEarningsHint: "ಪರಿಶೀಲಿಸಿದ ಪಾವತಿಸಿದ + ಬಾಕಿ",
+        paidAmountLabel: "ಪಾವತಿಸಿದ ಮೊತ್ತ",
+        pendingAmountLabel: "ಬಾಕಿ ಮೊತ್ತ",
+        todaysEarningsLabel: "ಇಂದಿನ ಗಳಿಕೆ",
+        totalScrapCollectedLabel: "ಒಟ್ಟು ಸಂಗ್ರಹಿಸಿದ ಸ್ಕ್ರ್ಯಾಪ್",
+        completedPickupsCountLabel: "ಪೂರ್ಣಗೊಂಡ ಪಿಕಪ್‌ಗಳು",
+        collectionHistoryTag: "ಸಂಗ್ರಹಣೆ ಇತಿಹಾಸ",
+        collectionHistoryTitle: "ಪೂರ್ಣಗೊಂಡ ಪಿಕಪ್‌ಗಳು ಮತ್ತು ಪಾವತಿಗಳು",
+        historyFilterLabel: "ಫಿಲ್ಟರ್",
+        historyFilterAll: "ಎಲ್ಲಾ ಪೂರ್ಣಗೊಂಡವು",
+        paymentPaid: "ಪಾವತಿಸಲಾಗಿದೆ",
+        paymentPending: "ಬಾಕಿ ಇದೆ",
+        historyFilterLegacy: "ಹಳೆಯ ಅಂದಾಜುಗಳು",
+        completeModalTag: "ಪರಿಶೀಲಿಸಿದ ಸಂಗ್ರಹಣೆ",
+        completeModalTitle: "ಪಿಕಪ್ ಪೂರ್ಣಗೊಳಿಸಿ ಮತ್ತು ನಿಜವಾದ ತೂಕ ನಮೂದಿಸಿ",
+        closeBtnTitle: "ಮುಚ್ಚಿ",
+        actualTotalWeightLabel: "ನಿಜವಾದ ಒಟ್ಟು ತೂಕ",
+        calculatedFinalLabel: "ಲೆಕ್ಕಹಾಕಿದ ಮೊತ್ತ",
+        finalAmountInputLabel: "ಅಂತಿಮ ಮೊತ್ತ (₹) — ಗುಣಮಟ್ಟಕ್ಕೆ ತಕ್ಕಂತೆ ಬದಲಾಯಿಸಬಹುದು",
+        finalAmountPlaceholder: "ಅಂತಿಮ ಮೊತ್ತ (₹)",
+        paymentStatusLabel: "ಪಾವತಿ ಸ್ಥಿತಿ",
+        choosePaymentStatus: "ಪಾವತಿ ಸ್ಥಿತಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+        confirmCompleteBtn: "ದೃಢೀಕರಿಸಿ ಮತ್ತು ಪಿಕಪ್ ಉಳಿಸಿ",
+        earningsLegacyCountNote: "+{count} ಹಳೆಯ ಅಂದಾಜು(ಗಳನ್ನು) ಗಳಿಕೆಯಿಂದ ಹೊರಗಿಡಲಾಗಿದೆ",
+        noCollectionHistory: "ಈ ಫಿಲ್ಟರ್‌ಗೆ ಹೊಂದುವ ಪೂರ್ಣಗೊಂಡ ಪಿಕಪ್‌ಗಳಿಲ್ಲ.",
+        historicalEstimateBadge: "ಹಳೆಯ ಅಂದಾಜು (ಪರಿಶೀಲಿಸದ)",
+        historicalEstimateNote: "ತೂಕ/ಮೊತ್ತ ಪರಿಶೀಲನೆಗೂ ಮುನ್ನ ಮಾಡಿದ ಅಂದಾಜು — ಗಳಿಕೆಯಲ್ಲಿ ಸೇರಿಸಿಲ್ಲ.",
+        actualWeightLabel: "ನಿಜವಾದ ತೂಕ",
+        estimatedWeightShortLabel: "ಅಂದಾಜು ತೂಕ",
+        finalAmountBadgeLabel: "ಅಂತಿಮ",
+        completedAtLabel: "ಪೂರ್ಣಗೊಂಡ ಸಮಯ",
+        markPaidBtn: "ಪಾವತಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿ",
+        completeModalEstPrefix: "ಅಂದಾಜು",
+        customerEstLabel: "ಗ್ರಾಹಕರ ಅಂದಾಜು",
+        completeWeightInvalidError: "ದಯವಿಟ್ಟು ಪ್ರತಿ ವಸ್ತುವಿಗೂ ಮಾನ್ಯ ಧನಾತ್ಮಕ ನಿಜವಾದ ತೂಕವನ್ನು ನಮೂದಿಸಿ.",
+        completeFinalAmountInvalidError: "ದಯವಿಟ್ಟು ಮಾನ್ಯ ಅಂತಿಮ ಮೊತ್ತವನ್ನು (0 ಅಥವಾ ಹೆಚ್ಚು) ನಮೂದಿಸಿ.",
+        completePaymentStatusError: "ಪೂರ್ಣಗೊಳಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು 'ಪಾವತಿಸಲಾಗಿದೆ' ಅಥವಾ 'ಬಾಕಿ ಇದೆ' ಆಯ್ಕೆಮಾಡಿ.",
+        feedbackPaymentMarkedPaid: "ಪಾವತಿ ಸ್ಥಿತಿಯನ್ನು 'ಪಾವತಿಸಲಾಗಿದೆ' ಎಂದು ನವೀಕರಿಸಲಾಗಿದೆ.",
+        collectorProfileTitle: "ಸಂಗ್ರಹಕಾರರ ಪ್ರೊಫೈಲ್",
+        collectorProfileDesc: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಸಿಮ್ಯುಲೇಟೆಡ್ ಸಂಗ್ರಹಕಾರರ ಖಾತೆಗಳ ನಡುವೆ ಬದಲಾಯಿಸಿ ಅಥವಾ ಹೊಸ ಪ್ರೊಫೈಲ್ ರಚಿಸಿ.",
+        collectorProfileLabel: "ಸಕ್ರಿಯ ಸಂಗ್ರಹಕಾರರು",
+        addCollectorBtn: "+ ಸಂಗ್ರಹಕಾರರನ್ನು ಸೇರಿಸಿ",
+        newCollectorPlaceholder: "ಸಂಗ್ರಹಕಾರರ ಹೆಸರನ್ನು ನಮೂದಿಸಿ (ಉದಾ., ರಮೇಶ್)",
+        saveCollectorBtn: "ಪ್ರೊಫೈಲ್ ಉಳಿಸಿ",
+        cancelAddCollectorBtn: "ರದ್ದುಮಾಡಿ",
+        collectorProfileAdded: "ಹೊಸ ಸಂಗ್ರಹಕಾರರ ಪ್ರೊಫೈಲ್ ರಚಿಸಿ ಆಯ್ಕೆಮಾಡಲಾಗಿದೆ.",
+        collectorProfileNameRequired: "ದಯವಿಟ್ಟು ಸಂಗ್ರಹಕಾರರ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.",
+        collectorProfileDuplicate: "ಈ ಹೆಸರಿನ ಸಂಗ್ರಹಕಾರರ ಪ್ರೊಫೈಲ್ ಈಗಾಗಲೇ ಅಸ್ತಿತ್ವದಲ್ಲಿದೆ.",
+        collectorOnlineShort: "ಆನ್‌ಲೈನ್",
+        collectorOfflineShort: "ಆಫ್‌ಲೈನ್",
+        assignedToOtherError: "ಈ ಪಿಕಪ್ ವಿನಂತಿಯನ್ನು ಈಗಾಗಲೇ ಮತ್ತೊಬ್ಬ ಸಂಗ್ರಹಕಾರರು ಸ್ವೀಕರಿಸಿದ್ದಾರೆ.",
+        feedbackAssignedOther: "ಈ ಪಿಕಪ್ ಮತ್ತೊಂದು ಸಂಗ್ರಹಕಾರರ ಪ್ರೊಫೈಲ್‌ಗೆ ಸೇರಿದೆ.",
+        feedbackAlreadyRejected: "ಸ್ವೀಕರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ: ನೀವು ಈಗಾಗಲೇ ಈ ಪಿಕಪ್ ವಿನಂತಿಯನ್ನು ತಿರಸ್ಕರಿಸಿದ್ದೀರಿ.",
+        statusUnmatched: "ಹೊಂದಾಣಿಕೆಯಾಗಿಲ್ಲ",
+        unmatchedSavedNoBase: "ವಿನಂತಿಯನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆದರೆ ಇನ್ನೂ ಯಾವುದೇ ಸಂಗ್ರಹಕಾರರ ಸೇವಾ ಸ್ಥಳವನ್ನು ಉಳಿಸಲಾಗಿಲ್ಲ ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರು ಸಿದ್ಧರಾದಾಗ ಹೊಂದಾಣಿಕೆಯಾಗುತ್ತದೆ.",
+        unmatchedSavedNoOnline: "ವಿನಂತಿಯನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆದರೆ ಪ್ರಸ್ತುತ ಯಾವುದೇ ಸಂಗ್ರಹಕಾರರು ಆನ್‌ಲೈನ್‌ನಲ್ಲಿಲ್ಲ ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). ಹತ್ತಿರದಲ್ಲಿ ಯಾರಾದರೂ ಆನ್‌ಲೈನ್‌ಗೆ ಬಂದಾಗ ಇದು ಕಾಣಿಸುತ್ತದೆ.",
+        unmatchedSavedNoEligible: "ವಿನಂತಿಯನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ, ಆದರೆ ಪ್ರಸ್ತುತ {maxRadius} {kmUnit} ಒಳಗೆ ಸಾಕಷ್ಟು ಸಾಮರ್ಥ್ಯವಿರುವ ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರು ಲಭ್ಯವಿಲ್ಲ ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
+        statusHintUnmatchedNoBase: "ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. ಹತ್ತಿರದ ಸಂಗ್ರಹಕಾರರು ತಮ್ಮ ಸೇವಾ ಸ್ಥಳವನ್ನು ಹೊಂದಿಸಲು ಕಾಯಲಾಗುತ್ತಿದೆ.",
+        statusHintUnmatchedNoOnline: "ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. ಸಂಗ್ರಹಕಾರರಿದ್ದಾರೆ, ಆದರೆ ಪ್ರಸ್ತುತ ಯಾರೂ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿಲ್ಲ.",
+        statusHintUnmatchedNoEligible: "ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. 1 ಕಿ.ಮೀ ಒಳಗಿನ ಯಾವುದೇ ಆನ್‌ಲೈನ್ ಸಂಗ್ರಹಕಾರರಲ್ಲಿ ಪ್ರಸ್ತುತ ಸಾಕಷ್ಟು ಸ್ಥಳಾವಕಾಶ (40 ಕೆ.ಜಿ ಮಿತಿ) ಇಲ್ಲ."
     },
 
     ml: {
@@ -1939,7 +2514,70 @@ const translations = {
         serviceBaseUnavailableError: "ലൊക്കേഷൻ പരിശോധന ആവശ്യമാണ്: ഇതുവരെ കളക്ടറുടെ സർവീസ്-ബേസ് GPS സ്ഥലം സേവ് ചെയ്തിട്ടില്ലാത്തതിനാൽ നിങ്ങളുടെ 1 കി.മീ യോഗ്യത പരിശോധിക്കാനാകില്ല.",
         outOfRadiusError: "പിക്കപ്പ് അഭ്യർത്ഥന തടഞ്ഞു: നിങ്ങളുടെ GPS സ്ഥലം {distance} {kmUnit} അകലെയാണ്, ഇത് ഞങ്ങളുടെ {maxRadius} {kmUnit} സേവന പരിധിക്ക് പുറത്താണ്.",
         feedbackLocationVerificationRequired: "ലൊക്കേഷൻ പരിശോധന ആവശ്യമാണ്: ദയവായി ആദ്യം നിങ്ങളുടെ സർവീസ്-ബേസ് GPS സ്ഥലം സേവ് ചെയ്യുക.",
-        feedbackRequestCoordsMissing: "സ്വീകരിക്കാനാകില്ല: 1 കി.മീ പരിശോധനയ്ക്ക് ആവശ്യമായ സാധുവായ ഉപഭോക്തൃ GPS കോർഡിനേറ്റുകൾ ഈ അഭ്യർത്ഥനയിൽ ഇല്ല."
+        feedbackRequestCoordsMissing: "സ്വീകരിക്കാനാകില്ല: 1 കി.മീ പരിശോധനയ്ക്ക് ആവശ്യമായ സാധുവായ ഉപഭോക്തൃ GPS കോർഡിനേറ്റുകൾ ഈ അഭ്യർത്ഥനയിൽ ഇല്ല.",
+        earningsTag: "വരുമാന സംഗ്രഹം",
+        earningsSummaryTitle: "പരിശോധിച്ച വരുമാനവും ശേഖരണവും",
+        totalEarningsLabel: "ആകെ വരുമാനം",
+        totalEarningsHint: "പരിശോധിച്ച പണം നൽകിയതും ബാക്കിയുള്ളതും",
+        paidAmountLabel: "നൽകിയ തുക",
+        pendingAmountLabel: "നൽകാനുള്ള തുക",
+        todaysEarningsLabel: "ഇന്നത്തെ വരുമാനം",
+        totalScrapCollectedLabel: "ആകെ ശേഖരിച്ച സ്ക്രാപ്പ്",
+        completedPickupsCountLabel: "പൂർത്തിയാക്കിയ പിക്കപ്പുകൾ",
+        collectionHistoryTag: "ശേഖരണ ചരിത്രം",
+        collectionHistoryTitle: "പൂർത്തിയാക്കിയ പിക്കപ്പുകളും പേയ്‌മെന്റുകളും",
+        historyFilterLabel: "ഫിൽട്ടർ",
+        historyFilterAll: "പൂർത്തിയാക്കിയവയെല്ലാം",
+        paymentPaid: "പണം നൽകി",
+        paymentPending: "ബാക്കിയുണ്ട്",
+        historyFilterLegacy: "പഴയ ഏകദേശ കണക്കുകൾ",
+        completeModalTag: "പരിശോധിച്ച ശേഖരണം",
+        completeModalTitle: "പിക്കപ്പ് പൂർത്തിയാക്കി യഥാർത്ഥ ഭാരം നൽകുക",
+        closeBtnTitle: "അടയ്ക്കുക",
+        actualTotalWeightLabel: "യഥാർത്ഥ ആകെ ഭാരം",
+        calculatedFinalLabel: "കണക്കാക്കിയ തുക",
+        finalAmountInputLabel: "അന്തിമ തുക (₹) — ഗുണനിലവാരത്തിനനുസരിച്ച് മാറ്റാം",
+        finalAmountPlaceholder: "അന്തിമ തുക (₹)",
+        paymentStatusLabel: "പേയ്‌മെന്റ് നില",
+        choosePaymentStatus: "പേയ്‌മെന്റ് നില തിരഞ്ഞെടുക്കുക",
+        confirmCompleteBtn: "സ്ഥിരീകരിച്ച് പിക്കപ്പ് സംരക്ഷിക്കുക",
+        earningsLegacyCountNote: "+{count} പഴയ ഏകദേശ കണക്ക്(കൾ) വരുമാനത്തിൽ നിന്ന് ഒഴിവാക്കി",
+        noCollectionHistory: "ഈ ഫിൽട്ടറുമായി പൊരുത്തപ്പെടുന്ന പൂർത്തിയാക്കിയ പിക്കപ്പുകളൊന്നുമില്ല.",
+        historicalEstimateBadge: "പഴയ ഏകദേശ കണക്ക് (പരിശോധിക്കാത്തത്)",
+        historicalEstimateNote: "ഭാരവും തുകയും പരിശോധിക്കുന്നതിന് മുമ്പുള്ള ഏകദേശ കണക്ക് — വരുമാനത്തിൽ ഉൾപ്പെടുത്തിയിട്ടില്ല.",
+        actualWeightLabel: "യഥാർത്ഥ ഭാരം",
+        estimatedWeightShortLabel: "ഏകദേശ ഭാരം",
+        finalAmountBadgeLabel: "അന്തിമ തുക",
+        completedAtLabel: "പൂർത്തിയാക്കിയത്",
+        markPaidBtn: "പണം നൽകിയതായി അടയാളപ്പെടുത്തുക",
+        completeModalEstPrefix: "ഏകദേശം",
+        customerEstLabel: "ഉപഭോക്തൃ ഏകദേശ കണക്ക്",
+        completeWeightInvalidError: "ദയവായി എല്ലാ വസ്തുക്കൾക്കും സാധുവായ പോസിറ്റീവ് യഥാർത്ഥ ഭാരം നൽകുക.",
+        completeFinalAmountInvalidError: "ദയവായി സാധുവായ അന്തിമ തുക (0 അല്ലെങ്കിൽ അതിൽ കൂടുതൽ) നൽകുക.",
+        completePaymentStatusError: "പൂർത്തീകരണം സ്ഥിരീകരിക്കുന്നതിന് മുമ്പ് ദയവായി 'പണം നൽകി' അല്ലെങ്കിൽ 'ബാക്കിയുണ്ട്' തിരഞ്ഞെടുക്കുക.",
+        feedbackPaymentMarkedPaid: "പേയ്‌മെന്റ് നില 'പണം നൽകി' എന്ന് അപ്ഡേറ്റ് ചെയ്തു.",
+        collectorProfileTitle: "ശേഖരിക്കുന്നയാളുടെ പ്രൊഫൈൽ",
+        collectorProfileDesc: "ഈ ബ്രൗസറിലെ സിമുലേറ്റ് ചെയ്ത ശേഖരിക്കുന്നയാളുടെ അക്കൗണ്ടുകൾക്കിടയിൽ മാറുക അല്ലെങ്കിൽ പുതിയ പ്രൊഫൈൽ സൃഷ്ടിക്കുക.",
+        collectorProfileLabel: "സജീവ ശേഖരിക്കുന്നയാൾ",
+        addCollectorBtn: "+ ശേഖരിക്കുന്നയാളെ ചേർക്കുക",
+        newCollectorPlaceholder: "ശേഖരിക്കുന്നയാളുടെ പേര് നൽകുക (ഉദാ., രമേഷ്)",
+        saveCollectorBtn: "പ്രൊഫൈൽ സേവ് ചെയ്യുക",
+        cancelAddCollectorBtn: "റദ്ദാക്കുക",
+        collectorProfileAdded: "പുതിയ ശേഖരിക്കുന്നയാളുടെ പ്രൊഫൈൽ സൃഷ്ടിച്ച് തിരഞ്ഞെടുത്തു.",
+        collectorProfileNameRequired: "ദയവായി ശേഖരിക്കുന്നയാളുടെ പേര് നൽകുക.",
+        collectorProfileDuplicate: "ഈ പേരിൽ ഒരു ശേഖരിക്കുന്നയാളുടെ പ്രൊഫൈൽ ഇതിനകം നിലവിലുണ്ട്.",
+        collectorOnlineShort: "ഓൺലൈൻ",
+        collectorOfflineShort: "ഓഫ്‌ലൈൻ",
+        assignedToOtherError: "ഈ പിക്കപ്പ് അഭ്യർത്ഥന ഇതിനകം മറ്റൊരു ശേഖരിക്കുന്നയാൾ സ്വീകരിച്ചിട്ടുണ്ട്.",
+        feedbackAssignedOther: "ഈ പിക്കപ്പ് മറ്റൊരു ശേഖരിക്കുന്നയാളുടെ പ്രൊഫൈലിൽ ഉൾപ്പെട്ടതാണ്.",
+        feedbackAlreadyRejected: "സ്വീകരിക്കാൻ കഴിയില്ല: നിങ്ങൾ ഈ പിക്കപ്പ് അഭ്യർത്ഥന ഇതിനകം നിരസിച്ചതാണ്.",
+        statusUnmatched: "പൊരുത്തപ്പെട്ടിട്ടില്ല",
+        unmatchedSavedNoBase: "അഭ്യർത്ഥന ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു, പക്ഷേ ഇതുവരെ ഒരു ശേഖരിക്കുന്നയാളുടെയും സേവന സ്ഥലം സേവ് ചെയ്‌തിട്ടില്ല ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ തയ്യാറാകുമ്പോൾ പൊരുത്തപ്പെടും.",
+        unmatchedSavedNoOnline: "അഭ്യർത്ഥന ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു, പക്ഷേ നിലവിൽ ആരും ഓൺലൈനിലില്ല ({totalWeight} {kgUnit} • {estPrefix} ₹{est}). അടുത്ത് ആരെങ്കിലും ഓൺലൈനിൽ വരുമ്പോൾ ഇത് ലഭ്യമാകും.",
+        unmatchedSavedNoEligible: "അഭ്യർത്ഥന ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു, പക്ഷേ നിലവിൽ {maxRadius} {kmUnit} ചുറ്റളവിൽ ആവശ്യമായ ശേഷിയുള്ള അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ ലഭ്യമല്ല ({totalWeight} {kgUnit} • {estPrefix} ₹{est}).",
+        statusHintUnmatchedNoBase: "ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു. അടുത്തുള്ള ശേഖരിക്കുന്നയാൾ സേവന സ്ഥലം സജ്ജീകരിക്കുന്നതിനായി കാത്തിരിക്കുന്നു.",
+        statusHintUnmatchedNoOnline: "ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു. ശേഖരിക്കുന്നവരുണ്ട്, പക്ഷേ നിലവിൽ ആരും ഓൺലൈനിലില്ല.",
+        statusHintUnmatchedNoEligible: "ഈ ഉപകരണത്തിൽ സേവ് ചെയ്‌തു. 1 കി.മീ ഉള്ളിലെ ഓൺലൈൻ ശേഖരിക്കുന്നവർക്ക് നിലവിൽ മതിയായ സ്ഥലം (40 കിലോ പരിധി) ഇല്ല."
     }
 
 };
@@ -1998,7 +2636,21 @@ function formatTripLabel(trip, languageText) {
 }
 
 
-function loadCollectorOnline() {
+function parseCollectorBase(parsed) {
+
+    const coords = getValidCoordinates(parsed);
+    const label = String(parsed && parsed.label ? parsed.label : "").trim();
+    if (!coords || !label) return null;
+    return {
+        label,
+        lat: coords.lat,
+        lng: coords.lng
+    };
+
+}
+
+
+function readLegacyCollectorOnline() {
 
     try {
         return localStorage.getItem(ONLINE_KEY) === "true";
@@ -2009,12 +2661,310 @@ function loadCollectorOnline() {
 }
 
 
-function saveCollectorOnline(status) {
+function readLegacyCollectorBase() {
 
     try {
-        localStorage.setItem(ONLINE_KEY, String(Boolean(status)));
+        const raw = localStorage.getItem(BASE_LOCATION_KEY);
+        if (!raw) return null;
+        return parseCollectorBase(JSON.parse(raw));
+    } catch {
+        return null;
+    }
+
+}
+
+
+function writeLegacyCollectorMirror(collector) {
+
+    if (!collector || collector.id !== DEFAULT_COLLECTOR_ID) {
+        return;
+    }
+
+    try {
+        localStorage.setItem(ONLINE_KEY, String(Boolean(collector.online)));
+        const validBase = parseCollectorBase(collector.base);
+        if (validBase) {
+            localStorage.setItem(BASE_LOCATION_KEY, JSON.stringify(validBase));
+        } else {
+            localStorage.removeItem(BASE_LOCATION_KEY);
+        }
     } catch {
         // Ignore storage write errors in restricted contexts
+    }
+
+}
+
+
+function readTabActiveCollectorId() {
+
+    try {
+        const sessionVal = sessionStorage.getItem(ACTIVE_COLLECTOR_KEY);
+        if (sessionVal) return sessionVal;
+    } catch {
+        // Ignore sessionStorage read errors in restricted contexts
+    }
+
+    try {
+        return localStorage.getItem(ACTIVE_COLLECTOR_KEY) || "";
+    } catch {
+        return "";
+    }
+
+}
+
+
+function writeTabActiveCollectorId(collectorId) {
+
+    try {
+        sessionStorage.setItem(ACTIVE_COLLECTOR_KEY, String(collectorId));
+    } catch {
+        // Ignore sessionStorage write errors in restricted contexts
+    }
+
+}
+
+
+function normalizeCollectorProfile(raw, index) {
+
+    const fallbackId = index === 0 ? DEFAULT_COLLECTOR_ID : `collector_${index + 1}`;
+    const id = raw && raw.id ? String(raw.id).trim() : fallbackId;
+    const defaultName = id === DEFAULT_COLLECTOR_ID ? "Collector 1" : `Collector ${index + 1}`;
+    const name = raw && String(raw.name || "").trim() ? String(raw.name).trim() : defaultName;
+
+    return {
+        id: id || fallbackId,
+        name,
+        online: Boolean(raw && raw.online),
+        base: parseCollectorBase(raw && raw.base)
+    };
+
+}
+
+
+function saveCollectors(collectors) {
+
+    try {
+        localStorage.setItem(COLLECTORS_KEY, JSON.stringify(collectors));
+    } catch {
+        // Ignore storage write errors in restricted contexts
+    }
+
+}
+
+
+function migrateLegacySingleCollectorData(requestsChangedOnly) {
+
+    const requests = getRequests();
+    let reqUpdated = false;
+    requests.forEach(req => {
+        if (!req) return;
+        if ((req.status === "accepted" || req.status === "completed") && !req.collectorId) {
+            req.collectorId = DEFAULT_COLLECTOR_ID;
+            reqUpdated = true;
+        }
+    });
+    if (reqUpdated) {
+        saveRequests(requests);
+    }
+
+    const trips = getTrips();
+    let tripsUpdated = false;
+    trips.forEach(trip => {
+        if (trip && !trip.collectorId) {
+            trip.collectorId = DEFAULT_COLLECTOR_ID;
+            tripsUpdated = true;
+        }
+    });
+    if (tripsUpdated || requestsChangedOnly) {
+        saveTrips(trips);
+    }
+
+}
+
+
+function ensureCollectorsMigrated(forceMigration) {
+
+    let existing = null;
+    let justCreatedCollectors = false;
+    try {
+        const raw = localStorage.getItem(COLLECTORS_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                existing = parsed.map((item, idx) => normalizeCollectorProfile(item, idx));
+            }
+        }
+    } catch {
+        existing = null;
+    }
+
+    if (!existing) {
+        const legacyOnline = readLegacyCollectorOnline();
+        const legacyBase = readLegacyCollectorBase();
+        existing = [
+            {
+                id: DEFAULT_COLLECTOR_ID,
+                name: "Collector 1",
+                online: legacyOnline,
+                base: legacyBase
+            },
+            {
+                id: "collector_2",
+                name: "Collector 2",
+                online: false,
+                base: null
+            }
+        ];
+        saveCollectors(existing);
+        justCreatedCollectors = true;
+    }
+
+    const storedTabActive = readTabActiveCollectorId() || activeCollectorId;
+    const validActive = existing.some(col => col.id === storedTabActive) ? storedTabActive : existing[0].id;
+    activeCollectorId = validActive;
+    writeTabActiveCollectorId(validActive);
+
+    let rawRequests = "";
+    let rawTrips = "";
+    try {
+        rawRequests = localStorage.getItem(STORAGE_KEY) || "";
+        rawTrips = localStorage.getItem(TRIPS_KEY) || "";
+    } catch {
+        rawRequests = "";
+        rawTrips = "";
+    }
+
+    const shouldMigrateRecords =
+        Boolean(forceMigration) ||
+        justCreatedCollectors ||
+        rawRequests !== lastMigratedRequestsRaw ||
+        rawTrips !== lastMigratedTripsRaw;
+
+    if (shouldMigrateRecords) {
+        migrateLegacySingleCollectorData(false);
+        try {
+            lastMigratedRequestsRaw = localStorage.getItem(STORAGE_KEY) || "";
+            lastMigratedTripsRaw = localStorage.getItem(TRIPS_KEY) || "";
+        } catch {
+            lastMigratedRequestsRaw = rawRequests;
+            lastMigratedTripsRaw = rawTrips;
+        }
+    }
+
+    return existing;
+
+}
+
+
+function getCollectors() {
+
+    return ensureCollectorsMigrated(false);
+
+}
+
+
+function getActiveCollectorId() {
+
+    const collectors = getCollectors();
+    const stored = readTabActiveCollectorId() || activeCollectorId;
+    const found = collectors.find(col => col.id === stored) || collectors[0];
+    activeCollectorId = found ? found.id : DEFAULT_COLLECTOR_ID;
+    return activeCollectorId;
+
+}
+
+
+function getActiveCollector() {
+
+    const collectors = getCollectors();
+    const currentId = getActiveCollectorId();
+    return collectors.find(col => col.id === currentId) || collectors[0] || null;
+
+}
+
+
+function setActiveCollectorId(collectorId) {
+
+    const collectors = getCollectors();
+    const target = collectors.find(col => col.id === collectorId);
+    if (!target) return null;
+
+    activeCollectorId = target.id;
+    writeTabActiveCollectorId(target.id);
+
+    collectorOnline = Boolean(target.online);
+    collectorBase = parseCollectorBase(target.base);
+    return target;
+
+}
+
+
+function getCollectorNameById(collectorId) {
+
+    if (!collectorId) return "";
+    const collectors = getCollectors();
+    const match = collectors.find(col => col.id === collectorId);
+    return match ? match.name : String(collectorId);
+
+}
+
+
+function getAssignedCollectorId(record) {
+
+    if (record && record.collectorId) {
+        return String(record.collectorId);
+    }
+    return DEFAULT_COLLECTOR_ID;
+
+}
+
+
+function isRejectedByCollector(req, collectorId) {
+
+    const targetId = collectorId || getActiveCollectorId();
+    return Boolean(req && Array.isArray(req.rejectedBy) && req.rejectedBy.includes(targetId));
+
+}
+
+
+function loadCollectorOnline(collectorId) {
+
+    const targetId = collectorId || getActiveCollectorId();
+    const collectors = getCollectors();
+    const target = collectors.find(col => col.id === targetId);
+    if (target) {
+        return Boolean(target.online);
+    }
+    if (!collectorId || targetId === DEFAULT_COLLECTOR_ID) {
+        return readLegacyCollectorOnline();
+    }
+    return false;
+
+}
+
+
+function saveCollectorOnline(status) {
+
+    const collectors = getCollectors();
+    const currentId = getActiveCollectorId();
+    const nextOnline = Boolean(status);
+    let updatedCollector = null;
+
+    const nextCollectors = collectors.map(col => {
+        if (col.id !== currentId) return col;
+        updatedCollector = { ...col, online: nextOnline };
+        return updatedCollector;
+    });
+
+    saveCollectors(nextCollectors);
+    if (updatedCollector) {
+        writeLegacyCollectorMirror(updatedCollector);
+    } else {
+        try {
+            localStorage.setItem(ONLINE_KEY, String(nextOnline));
+        } catch {
+            // Ignore storage write errors in restricted contexts
+        }
     }
 
 }
@@ -2067,35 +3017,47 @@ function calculateDistanceKm(lat1, lng1, lat2, lng2) {
 }
 
 
-function loadCollectorBase() {
+function loadCollectorBase(collectorId) {
 
-    try {
-        const raw = localStorage.getItem(BASE_LOCATION_KEY);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        const coords = getValidCoordinates(parsed);
-        const label = String(parsed && parsed.label ? parsed.label : "").trim();
-        if (!coords || !label) return null;
-        return {
-            label,
-            lat: coords.lat,
-            lng: coords.lng
-        };
-    } catch {
-        return null;
+    const targetId = collectorId || getActiveCollectorId();
+    const collectors = getCollectors();
+    const target = collectors.find(col => col.id === targetId);
+    if (target) {
+        return parseCollectorBase(target.base);
     }
+    if (!collectorId || targetId === DEFAULT_COLLECTOR_ID) {
+        return readLegacyCollectorBase();
+    }
+    return null;
 
 }
 
 
 function saveCollectorBase(base) {
 
+    const cleanBase = parseCollectorBase(base);
+    const collectors = getCollectors();
+    const currentId = getActiveCollectorId();
+    let updatedCollector = null;
+
+    const nextCollectors = collectors.map(col => {
+        if (col.id !== currentId) return col;
+        updatedCollector = { ...col, base: cleanBase };
+        return updatedCollector;
+    });
+
+    saveCollectors(nextCollectors);
+    if (updatedCollector) {
+        writeLegacyCollectorMirror(updatedCollector);
+        return;
+    }
+
     try {
-        if (!base) {
+        if (!cleanBase) {
             localStorage.removeItem(BASE_LOCATION_KEY);
             return;
         }
-        localStorage.setItem(BASE_LOCATION_KEY, JSON.stringify(base));
+        localStorage.setItem(BASE_LOCATION_KEY, JSON.stringify(cleanBase));
     } catch {
         // Ignore storage write errors in restricted contexts
     }
@@ -2187,8 +3149,14 @@ function syncTripsWithRequests(requests) {
     const syncedTrips = [];
 
     trips.forEach(trip => {
+        const tripCollectorId = getAssignedCollectorId(trip);
         const stops = requests
-            .filter(req => req.tripId === trip.id && (req.status === "accepted" || req.status === "completed"))
+            .filter(
+                req =>
+                    req.tripId === trip.id &&
+                    (req.status === "accepted" || req.status === "completed") &&
+                    getAssignedCollectorId(req) === tripCollectorId
+            )
             .sort((a, b) => {
                 const orderDiff = (a.tripOrder || 9999) - (b.tripOrder || 9999);
                 if (orderDiff !== 0) return orderDiff;
@@ -2215,6 +3183,8 @@ function syncTripsWithRequests(requests) {
 
         syncedTrips.push({
             id: trip.id,
+            collectorId: tripCollectorId,
+            tripNumber: trip.tripNumber || null,
             label: trip.label || trip.id,
             status: nextStatus,
             createdAtMs: trip.createdAtMs || Date.now()
@@ -2259,6 +3229,82 @@ function verifyWithinServiceRadius(coordsOrRecord, baseRecord) {
 function isWithinRadius(req) {
 
     return verifyWithinServiceRadius(req, collectorBase).ok;
+
+}
+
+
+function evaluateCustomerRequestMatching(coordsOrRecord, reqWeight, requestsInput, existingReq) {
+
+    const customerCoords = getValidCoordinates(coordsOrRecord);
+    if (!customerCoords) {
+        return { matched: false, reason: "invalidCoords", eligibleCollectors: [] };
+    }
+
+    const collectors = getCollectors();
+    const withSavedBase = collectors.filter(col => Boolean(loadCollectorBase(col.id)));
+    if (withSavedBase.length === 0) {
+        return { matched: false, reason: "noSavedCollectorBase", eligibleCollectors: [] };
+    }
+
+    const anyOnline = collectors.some(col => loadCollectorOnline(col.id));
+    if (!anyOnline) {
+        return { matched: false, reason: "noOnlineCollectors", eligibleCollectors: [] };
+    }
+
+    const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
+    const weight = roundWeight(reqWeight);
+
+    const eligibleCollectors = collectors.filter(col => {
+        if (!loadCollectorOnline(col.id)) return false;
+        const base = loadCollectorBase(col.id);
+        if (!base) return false;
+        if (!verifyWithinServiceRadius(customerCoords, base).ok) return false;
+        if (existingReq && isRejectedByCollector(existingReq, col.id)) return false;
+        const activeLoad = getAcceptedLoad(requests, col.id);
+        return roundWeight(activeLoad + weight) <= MAX_CAPACITY_KG;
+    });
+
+    if (eligibleCollectors.length === 0) {
+        return { matched: false, reason: "noEligibleNearbyCollector", eligibleCollectors: [] };
+    }
+
+    return { matched: true, reason: "matched", eligibleCollectors };
+
+}
+
+
+function recheckUnmatchedRequests(requestsInput) {
+
+    const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
+    if (!Array.isArray(requests) || requests.length === 0) return false;
+
+    let changed = false;
+
+    requests.forEach(req => {
+        if (!req || req.status !== "unmatched") return;
+
+        const matchResult = evaluateCustomerRequestMatching(
+            req,
+            getRequestTotalWeight(req),
+            requests,
+            req
+        );
+
+        if (matchResult.matched) {
+            req.status = "pending";
+            req.matchReason = "matched";
+            changed = true;
+        } else if (req.matchReason !== matchResult.reason) {
+            req.matchReason = matchResult.reason;
+            changed = true;
+        }
+    });
+
+    if (changed) {
+        saveRequests(requests);
+    }
+
+    return changed;
 
 }
 
@@ -2371,6 +3417,173 @@ function getRequestTotalPrice(req) {
 }
 
 
+function isVerifiedCompletedPickup(req) {
+
+    if (!req || req.status !== "completed") return false;
+    const hasVerifiedAmount =
+        req.finalAmount !== null &&
+        req.finalAmount !== undefined &&
+        Number.isFinite(Number(req.finalAmount)) &&
+        Number(req.finalAmount) >= 0;
+    const hasVerifiedWeight =
+        (req.actualTotalWeight !== null &&
+            req.actualTotalWeight !== undefined &&
+            Number.isFinite(Number(req.actualTotalWeight)) &&
+            Number(req.actualTotalWeight) > 0) ||
+        (Array.isArray(req.actualItems) && req.actualItems.length > 0);
+
+    return hasVerifiedAmount && hasVerifiedWeight;
+
+}
+
+
+function getRequestActualItems(req) {
+
+    if (!req || !Array.isArray(req.actualItems) || req.actualItems.length === 0) {
+        return [];
+    }
+
+    return req.actualItems.map(item => {
+        const actualWeight = roundWeight(item.actualWeight);
+        const unitPrice = Number(item.unitPrice) || SCRAP_PRICES[item.material] || 0;
+        const finalPrice = Number.isFinite(Number(item.finalPrice))
+            ? round2(item.finalPrice)
+            : round2(actualWeight * unitPrice);
+
+        return {
+            material: item.material,
+            estimatedWeight: roundWeight(item.estimatedWeight),
+            actualWeight,
+            unitPrice,
+            finalPrice
+        };
+    });
+
+}
+
+
+function getRequestActualWeight(req) {
+
+    if (!isVerifiedCompletedPickup(req)) {
+        return 0;
+    }
+
+    if (Number.isFinite(Number(req.actualTotalWeight)) && Number(req.actualTotalWeight) > 0) {
+        return roundWeight(req.actualTotalWeight);
+    }
+
+    const actualItems = getRequestActualItems(req);
+    return roundWeight(actualItems.reduce((sum, item) => sum + item.actualWeight, 0));
+
+}
+
+
+function getRequestFinalAmount(req) {
+
+    if (!isVerifiedCompletedPickup(req)) {
+        return 0;
+    }
+
+    return round2(req.finalAmount);
+
+}
+
+
+function getRequestPaymentStatus(req) {
+
+    if (!isVerifiedCompletedPickup(req)) {
+        return "unverified";
+    }
+
+    return req.paymentStatus === "paid" ? "paid" : "pending";
+
+}
+
+
+function getRequestCompletedAtMs(req) {
+
+    if (!req) return 0;
+    const completedMs = Number(req.completedAtMs);
+    if (Number.isFinite(completedMs) && completedMs > 0) {
+        return completedMs;
+    }
+    const createdMs = Number(req.createdAtMs);
+    return Number.isFinite(createdMs) && createdMs > 0 ? createdMs : 0;
+
+}
+
+
+function isSameLocalDay(timestampMs, referenceDate) {
+
+    const ts = Number(timestampMs);
+    if (!Number.isFinite(ts) || ts <= 0) return false;
+
+    const d = new Date(ts);
+    const ref = referenceDate || new Date();
+    return (
+        d.getFullYear() === ref.getFullYear() &&
+        d.getMonth() === ref.getMonth() &&
+        d.getDate() === ref.getDate()
+    );
+
+}
+
+
+function calculateCollectorEarningsStats(requests, collectorId) {
+
+    const targetCollectorId = collectorId || getActiveCollectorId();
+    const now = new Date();
+    let totalEarnings = 0;
+    let paidAmount = 0;
+    let pendingAmount = 0;
+    let todaysEarnings = 0;
+    let totalScrapCollected = 0;
+    let totalCompletedCount = 0;
+    let verifiedCount = 0;
+    let unverifiedCount = 0;
+
+    (Array.isArray(requests) ? requests : []).forEach(req => {
+        if (!req || req.status !== "completed" || getAssignedCollectorId(req) !== targetCollectorId) return;
+        totalCompletedCount += 1;
+
+        if (!isVerifiedCompletedPickup(req)) {
+            unverifiedCount += 1;
+            return;
+        }
+
+        verifiedCount += 1;
+        const finalAmount = getRequestFinalAmount(req);
+        const actualWeight = getRequestActualWeight(req);
+        const paymentStatus = getRequestPaymentStatus(req);
+
+        totalEarnings = round2(totalEarnings + finalAmount);
+        totalScrapCollected = roundWeight(totalScrapCollected + actualWeight);
+
+        if (paymentStatus === "paid") {
+            paidAmount = round2(paidAmount + finalAmount);
+        } else {
+            pendingAmount = round2(pendingAmount + finalAmount);
+        }
+
+        if (isSameLocalDay(getRequestCompletedAtMs(req), now)) {
+            todaysEarnings = round2(todaysEarnings + finalAmount);
+        }
+    });
+
+    return {
+        totalEarnings,
+        paidAmount,
+        pendingAmount,
+        todaysEarnings,
+        totalScrapCollected,
+        totalCompletedCount,
+        verifiedCount,
+        unverifiedCount
+    };
+
+}
+
+
 function getRequestSignature(items, location, landmark, lat, lng) {
 
     const itemKey = items
@@ -2387,10 +3600,11 @@ function getRequestSignature(items, location, landmark, lat, lng) {
 }
 
 
-function getAcceptedLoad(requests) {
+function getAcceptedLoad(requests, collectorId) {
 
-    const total = requests.reduce((sum, req) => {
-        if (req.status === "accepted") {
+    const targetCollectorId = collectorId || getActiveCollectorId();
+    const total = (Array.isArray(requests) ? requests : []).reduce((sum, req) => {
+        if (req && req.status === "accepted" && getAssignedCollectorId(req) === targetCollectorId) {
             return sum + getRequestTotalWeight(req);
         }
         return sum;
@@ -2417,6 +3631,7 @@ function formatStatusLabel(status) {
 
     const languageText = getLanguageText();
     const labels = {
+        unmatched: languageText.statusUnmatched,
         pending: languageText.statusPending,
         accepted: languageText.statusAccepted,
         rejected: languageText.statusRejected,
@@ -2502,6 +3717,140 @@ function syncAvailabilityButton() {
         button.textContent = languageText.goOnline;
         button.style.background = "#20894A";
     }
+
+}
+
+
+function setCollectorProfileFeedback(stateKey, isError) {
+
+    const el = document.getElementById("collector-profile-feedback");
+    if (!el) return;
+
+    const languageText = getLanguageText();
+    if (!stateKey) {
+        el.textContent = "";
+        delete el.dataset.state;
+        return;
+    }
+
+    el.style.color = isError ? "#B23A32" : "#176B3A";
+    el.dataset.state = stateKey;
+    el.textContent = languageText[stateKey] || "";
+
+}
+
+
+function syncCollectorProfileUi() {
+
+    const select = document.getElementById("collector-profile-select");
+    const feedback = document.getElementById("collector-profile-feedback");
+    const languageText = getLanguageText();
+    const collectors = getCollectors();
+    const currentId = getActiveCollectorId();
+
+    if (select) {
+        const onlineLabel = languageText.collectorOnlineShort || "Online";
+        const offlineLabel = languageText.collectorOfflineShort || "Offline";
+        select.innerHTML = collectors
+            .map(col => {
+                const statusWord = col.online ? onlineLabel : offlineLabel;
+                const safeId = escapeHtml(col.id);
+                const label = `${col.name} (${statusWord})`;
+                return `<option value="${safeId}">${escapeHtml(label)}</option>`;
+            })
+            .join("");
+        select.value = currentId;
+    }
+
+    if (feedback && feedback.dataset.state && languageText[feedback.dataset.state]) {
+        feedback.textContent = languageText[feedback.dataset.state];
+    }
+
+}
+
+
+function switchCollectorProfile(collectorId) {
+
+    const switched = setActiveCollectorId(collectorId);
+    if (!switched) return;
+
+    selectedPoolIds.clear();
+    isEditingCollectorBase = false;
+    pendingCollectorCoords = null;
+    closeCompletePickupModal();
+    setCollectorFeedback("", false);
+    setCollectorProfileFeedback(null, false);
+
+    const baseStatus = document.getElementById("collector-base-status");
+    if (baseStatus) {
+        baseStatus.textContent = "";
+        delete baseStatus.dataset.state;
+    }
+
+    const baseInput = document.getElementById("collector-base-label");
+    if (baseInput) {
+        baseInput.value = switched.base && switched.base.label ? switched.base.label : "";
+    }
+
+    refreshAllDashboards();
+
+}
+
+
+function openAddCollectorForm() {
+
+    const form = document.getElementById("add-collector-form");
+    const input = document.getElementById("new-collector-name");
+    setCollectorProfileFeedback(null, false);
+
+    if (form) form.style.display = "flex";
+    if (input) {
+        input.value = "";
+        input.focus();
+    }
+
+}
+
+
+function closeAddCollectorForm() {
+
+    const form = document.getElementById("add-collector-form");
+    const input = document.getElementById("new-collector-name");
+    if (form) form.style.display = "none";
+    if (input) input.value = "";
+
+}
+
+
+function createCollectorProfileFromInput() {
+
+    const input = document.getElementById("new-collector-name");
+    const rawName = String(input ? input.value : "").trim().replace(/\s+/g, " ");
+
+    if (!rawName) {
+        setCollectorProfileFeedback("collectorProfileNameRequired", true);
+        return;
+    }
+
+    const collectors = getCollectors();
+    const duplicate = collectors.some(col => normalizeArea(col.name) === normalizeArea(rawName));
+    if (duplicate) {
+        setCollectorProfileFeedback("collectorProfileDuplicate", true);
+        return;
+    }
+
+    const newCollector = {
+        id: "collector_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        name: rawName,
+        online: false,
+        base: null
+    };
+
+    const nextCollectors = collectors.concat(newCollector);
+    saveCollectors(nextCollectors);
+    closeAddCollectorForm();
+    switchCollectorProfile(newCollector.id);
+    setCollectorProfileFeedback("collectorProfileAdded", false);
 
 }
 
@@ -2672,6 +4021,16 @@ function updatePayoutPreview() {
 
 function getCustomerStatusHint(req, languageText) {
 
+    if (req.status === "unmatched") {
+        if (req.matchReason === "noSavedCollectorBase") {
+            return languageText.statusHintUnmatchedNoBase;
+        }
+        if (req.matchReason === "noOnlineCollectors") {
+            return languageText.statusHintUnmatchedNoOnline;
+        }
+        return languageText.statusHintUnmatchedNoEligible;
+    }
+
     if (req.status === "accepted") {
         if (isPickupStarted(req)) {
             return `${languageText.statusHintAccepted} (${languageText.pickupStartedLabel})`;
@@ -2687,6 +4046,59 @@ function getCustomerStatusHint(req, languageText) {
     };
 
     return hints[req.status] || "";
+
+}
+
+
+function formatRequestMessageText(state, totalWeight, estimatedPrice, distanceKm, languageText) {
+
+    const vars = {
+        totalWeight: totalWeight || "0",
+        est: estimatedPrice || "0",
+        estPrefix: languageText.estPrefix,
+        kgUnit: languageText.kgUnit,
+        maxRadius: MAX_RADIUS_KM,
+        kmUnit: languageText.kmUnit,
+        distance: distanceKm || ""
+    };
+
+    if (state === "success") {
+        return estimatedPrice
+            ? `${languageText.success} (${totalWeight ? totalWeight + " " + languageText.kgUnit + " • " : ""}${languageText.estPrefix} ₹${estimatedPrice} — ${languageText.estimateSubjectNote})`
+            : languageText.success;
+    }
+    if (state === "unmatchedNoBase") {
+        return formatTemplate(languageText.unmatchedSavedNoBase, vars);
+    }
+    if (state === "unmatchedNoOnline") {
+        return formatTemplate(languageText.unmatchedSavedNoOnline, vars);
+    }
+    if (state === "unmatchedNoEligible") {
+        return formatTemplate(languageText.unmatchedSavedNoEligible, vars);
+    }
+    if (state === "error") {
+        return languageText.error;
+    }
+    if (state === "invalidCoords") {
+        return languageText.invalidCoordsError;
+    }
+    if (state === "noCollectorBase") {
+        return languageText.serviceBaseUnavailableError;
+    }
+    if (state === "outOfRadius") {
+        return formatTemplate(languageText.outOfRadiusError, vars);
+    }
+    if (state === "duplicate") {
+        return languageText.duplicateError;
+    }
+    if (state === "cancelled") {
+        return languageText.cancelSuccess;
+    }
+    if (state === "cutoff") {
+        return languageText.cutoffBlockedMsg;
+    }
+
+    return "";
 
 }
 
@@ -2753,30 +4165,15 @@ function changeLanguage() {
 
     const requestMessage = document.getElementById("request-message");
     if (requestMessage && requestMessage.dataset.state) {
-        if (requestMessage.dataset.state === "success") {
-            const est = requestMessage.dataset.lastEstimatedPrice;
-            const totalW = requestMessage.dataset.lastTotalWeight;
-            requestMessage.textContent = est
-                ? `${languageText.success} (${totalW ? totalW + " " + languageText.kgUnit + " • " : ""}${languageText.estPrefix} ₹${est} — ${languageText.estimateSubjectNote})`
-                : languageText.success;
-        } else if (requestMessage.dataset.state === "error") {
-            requestMessage.textContent = languageText.error;
-        } else if (requestMessage.dataset.state === "invalidCoords") {
-            requestMessage.textContent = languageText.invalidCoordsError;
-        } else if (requestMessage.dataset.state === "noCollectorBase") {
-            requestMessage.textContent = languageText.serviceBaseUnavailableError;
-        } else if (requestMessage.dataset.state === "outOfRadius") {
-            requestMessage.textContent = formatTemplate(languageText.outOfRadiusError, {
-                distance: requestMessage.dataset.distanceKm || "",
-                maxRadius: MAX_RADIUS_KM,
-                kmUnit: languageText.kmUnit
-            });
-        } else if (requestMessage.dataset.state === "duplicate") {
-            requestMessage.textContent = languageText.duplicateError;
-        } else if (requestMessage.dataset.state === "cancelled") {
-            requestMessage.textContent = languageText.cancelSuccess;
-        } else if (requestMessage.dataset.state === "cutoff") {
-            requestMessage.textContent = languageText.cutoffBlockedMsg;
+        const formatted = formatRequestMessageText(
+            requestMessage.dataset.state,
+            requestMessage.dataset.lastTotalWeight,
+            requestMessage.dataset.lastEstimatedPrice,
+            requestMessage.dataset.distanceKm,
+            languageText
+        );
+        if (formatted) {
+            requestMessage.textContent = formatted;
         }
     }
 
@@ -2785,10 +4182,14 @@ function changeLanguage() {
     renderCollectorFeedback(languageText);
 
     updatePayoutPreview();
+    syncCollectorProfileUi();
     syncAvailabilityButton();
     syncCollectorBaseUi();
     renderCustomerRequests();
     renderCollectorRequests();
+    renderCollectorEarnings();
+    renderCollectorHistory();
+    syncCompleteModalLabels();
 
 }
 
@@ -2959,41 +4360,11 @@ function submitRequest() {
         return;
     }
 
-    collectorBase = loadCollectorBase();
-    const radiusCheck = verifyWithinServiceRadius(coords, collectorBase);
-    if (!radiusCheck.ok) {
-
-        message.style.color = "#B23A32";
-        delete message.dataset.lastEstimatedPrice;
-        delete message.dataset.lastTotalWeight;
-
-        if (radiusCheck.reason === "noCollectorBase") {
-            message.dataset.state = "noCollectorBase";
-            delete message.dataset.distanceKm;
-            message.textContent = languageText.serviceBaseUnavailableError;
-        } else if (radiusCheck.reason === "outOfRadius") {
-            const formattedDistance = radiusCheck.distanceKm.toFixed(2);
-            message.dataset.state = "outOfRadius";
-            message.dataset.distanceKm = formattedDistance;
-            message.textContent = formatTemplate(languageText.outOfRadiusError, {
-                distance: formattedDistance,
-                maxRadius: MAX_RADIUS_KM,
-                kmUnit: languageText.kmUnit
-            });
-        } else {
-            message.dataset.state = "invalidCoords";
-            delete message.dataset.distanceKm;
-            message.textContent = languageText.invalidCoordsError;
-        }
-
-        return;
-    }
-
     const existingRequests = getRequests();
     const newSignature = getRequestSignature(mergedItems, location, landmark, coords.lat, coords.lng);
 
-    const isDuplicatePending = existingRequests.some(req =>
-        req.status === "pending" &&
+    const isDuplicateActive = existingRequests.some(req =>
+        (req.status === "pending" || req.status === "unmatched") &&
         getRequestSignature(
             getRequestItems(req),
             req.location || "",
@@ -3003,7 +4374,7 @@ function submitRequest() {
         ) === newSignature
     );
 
-    if (isDuplicatePending) {
+    if (isDuplicateActive) {
 
         message.style.color = "#B23A32";
         message.dataset.state = "duplicate";
@@ -3018,6 +4389,8 @@ function submitRequest() {
     isSubmittingRequest = true;
     if (submitBtn) submitBtn.disabled = true;
 
+    const matchResult = evaluateCustomerRequestMatching(coords, totalWeight, existingRequests, null);
+
     const newRequest = {
         id: "req_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
         items: mergedItems,
@@ -3027,7 +4400,8 @@ function submitRequest() {
         landmark,
         lat: coords.lat,
         lng: coords.lng,
-        status: "pending",
+        status: matchResult.matched ? "pending" : "unmatched",
+        matchReason: matchResult.reason,
         pickupStarted: false,
         tripId: null,
         tripOrder: null,
@@ -3047,12 +4421,21 @@ function submitRequest() {
         delete gpsStatusEl.dataset.state;
     }
 
-    message.style.color = "#176B3A";
-    message.dataset.state = "success";
+    const unmatchedStateMap = {
+        noSavedCollectorBase: "unmatchedNoBase",
+        noOnlineCollectors: "unmatchedNoOnline",
+        noEligibleNearbyCollector: "unmatchedNoEligible"
+    };
+    const nextState = matchResult.matched
+        ? "success"
+        : (unmatchedStateMap[matchResult.reason] || "unmatchedNoEligible");
+
+    message.style.color = matchResult.matched ? "#176B3A" : "#8A5A00";
+    message.dataset.state = nextState;
     message.dataset.lastEstimatedPrice = String(totalEstimatedPrice);
     message.dataset.lastTotalWeight = String(totalWeight);
     delete message.dataset.distanceKm;
-    message.textContent = `${languageText.success} (${totalWeight} ${languageText.kgUnit} • ${languageText.estPrefix} ₹${totalEstimatedPrice} — ${languageText.estimateSubjectNote})`;
+    message.textContent = formatRequestMessageText(nextState, totalWeight, totalEstimatedPrice, "", languageText);
 
     refreshAllDashboards();
 
@@ -3126,6 +4509,7 @@ function saveCollectorBaseLocation() {
     pendingCollectorCoords = null;
     isEditingCollectorBase = false;
     saveCollectorBase(collectorBase);
+    recheckUnmatchedRequests();
 
     if (statusEl) {
         statusEl.style.color = "#176B3A";
@@ -3178,9 +4562,16 @@ function cancelEditCollectorBase() {
 
 function pruneSelectedPoolIds(requests) {
 
+    const currentCollectorId = getActiveCollectorId();
     const validIds = new Set(
         requests
-            .filter(req => req.status === "pending" && isWithinRadius(req))
+            .filter(
+                req =>
+                    req.status === "pending" &&
+                    !req.collectorId &&
+                    !isRejectedByCollector(req, currentCollectorId) &&
+                    isWithinRadius(req)
+            )
             .map(req => req.id)
     );
 
@@ -3224,10 +4615,18 @@ function renderPooledTripBar(requests) {
     if (!bar || !summaryEl || !statusEl || !acceptBtn) return;
 
     const languageText = getLanguageText();
+    const currentCollectorId = getActiveCollectorId();
     const byId = new Map(requests.map(req => [req.id, req]));
     const selectedRequests = Array.from(selectedPoolIds)
         .map(id => byId.get(id))
-        .filter(req => req && req.status === "pending" && isWithinRadius(req));
+        .filter(
+            req =>
+                req &&
+                req.status === "pending" &&
+                !req.collectorId &&
+                !isRejectedByCollector(req, currentCollectorId) &&
+                isWithinRadius(req)
+        );
 
     if (selectedRequests.length === 0) {
         bar.style.display = "none";
@@ -3239,7 +4638,7 @@ function renderPooledTripBar(requests) {
     const batchWeight = roundWeight(
         selectedRequests.reduce((sum, req) => sum + getRequestTotalWeight(req), 0)
     );
-    const currentLoad = getAcceptedLoad(requests);
+    const currentLoad = getAcceptedLoad(requests, currentCollectorId);
     const projectedLoad = roundWeight(currentLoad + batchWeight);
     const capacityOk = projectedLoad <= MAX_CAPACITY_KG;
 
@@ -3270,6 +4669,7 @@ function renderRequestCardHtml(req, actionsHtml, options) {
 
     const opts = options || {};
     const languageText = getLanguageText();
+    const isVerifiedCompleted = isVerifiedCompletedPickup(req);
     const items = getRequestItems(req);
     const totalWeight = getRequestTotalWeight(req);
     const totalPrice = getRequestTotalPrice(req);
@@ -3289,6 +4689,21 @@ function renderRequestCardHtml(req, actionsHtml, options) {
         ? `<span class="distance-badge">📍 ${escapeHtml(opts.distanceKm.toFixed(2))} ${escapeHtml(languageText.kmAwayLabel)}</span>`
         : "";
 
+    let paymentBadgeHtml = "";
+    let actualSummaryHtml = "";
+    if (req.status === "completed") {
+        if (isVerifiedCompleted) {
+            const pStatus = getRequestPaymentStatus(req);
+            const pLabel = pStatus === "paid" ? languageText.paymentPaid : languageText.paymentPending;
+            const actualWeight = getRequestActualWeight(req);
+            const finalAmount = getRequestFinalAmount(req);
+            paymentBadgeHtml = `<span class="payment-badge payment-${escapeHtml(pStatus)}">${escapeHtml(pLabel)}</span>`;
+            actualSummaryHtml = `<p class="request-items-breakdown">⚖️ ${escapeHtml(languageText.actualWeightLabel)}: ${escapeHtml(actualWeight)} ${escapeHtml(languageText.kgUnit)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)}</p>`;
+        } else {
+            paymentBadgeHtml = `<span class="payment-badge payment-legacy">${escapeHtml(languageText.historicalEstimateBadge)}</span>`;
+        }
+    }
+
     const suffix = opts.priceSuffix ? ` (${escapeHtml(opts.priceSuffix)})` : "";
     const priceText = totalPrice ? ` • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(totalPrice)}${suffix}` : "";
     const etaHtml = opts.etaNote
@@ -3304,10 +4719,12 @@ function renderRequestCardHtml(req, actionsHtml, options) {
                 <div class="request-item-header">
                     <h4>${escapeHtml(titleText)}</h4>
                     <span class="status-badge status-${escapeHtml(req.status)}">${escapeHtml(formatStatusLabel(req.status))}</span>
+                    ${paymentBadgeHtml}
                     ${tripBadgeHtml}
                     ${distanceBadgeHtml}
                 </div>
                 ${breakdownHtml}
+                ${actualSummaryHtml}
                 <p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)}${priceText}</p>
                 <p class="request-item-time">${escapeHtml(languageText.requestedAtLabel)} ${escapeHtml(req.createdAtLabel || languageText.justNowLabel)}</p>
                 ${etaHtml}
@@ -3360,7 +4777,11 @@ function renderCustomerRequests() {
         const safeId = escapeHtml(req.id);
         let actionsHtml = "";
 
-        if (req.status === "pending" || (req.status === "accepted" && !isPickupStarted(req))) {
+        if (
+            req.status === "unmatched" ||
+            req.status === "pending" ||
+            (req.status === "accepted" && !isPickupStarted(req))
+        ) {
             actionsHtml = `<button class="action-btn cancel-btn" onclick="cancelRequest('${safeId}')">${escapeHtml(languageText.cancelBtn)}</button>`;
         } else if (req.status === "accepted" && isPickupStarted(req)) {
             actionsHtml = `<span class="trip-status-badge trip-status-in_progress">${escapeHtml(languageText.pickupStartedLabel)}</span>`;
@@ -3373,7 +4794,11 @@ function renderCustomerRequests() {
             const stops = tripStopsMap.get(req.tripId) || [];
             const stopIndex = stops.findIndex(s => s.id === req.id);
             const stopPos = stopIndex >= 0 ? stopIndex + 1 : (req.tripOrder || 1);
-            tripBadge = `${formatTripLabel(trip, languageText)} • ${languageText.stopLabel} ${stopPos} ${languageText.ofLabel} ${stops.length}`;
+            const collectorName = getCollectorNameById(trip.collectorId || req.collectorId || DEFAULT_COLLECTOR_ID);
+            const tripTitle = collectorName
+                ? `${formatTripLabel(trip, languageText)} • ${collectorName}`
+                : formatTripLabel(trip, languageText);
+            tripBadge = `${tripTitle} • ${languageText.stopLabel} ${stopPos} ${languageText.ofLabel} ${stops.length}`;
             if (req.status === "accepted") {
                 etaNote = languageText.etaPendingNote;
             }
@@ -3398,12 +4823,18 @@ function renderCollectorTrips(requests) {
     if (!container) return;
 
     const languageText = getLanguageText();
-    const trips = getTrips();
+    const currentCollectorId = getActiveCollectorId();
+    const trips = getTrips().filter(trip => getAssignedCollectorId(trip) === currentCollectorId);
 
     const activeTripsWithStops = trips
         .map(trip => {
             const stops = requests
-                .filter(req => req.tripId === trip.id && (req.status === "accepted" || req.status === "completed"))
+                .filter(
+                    req =>
+                        req.tripId === trip.id &&
+                        (req.status === "accepted" || req.status === "completed") &&
+                        getAssignedCollectorId(req) === currentCollectorId
+                )
                 .sort((a, b) => (a.tripOrder || 9999) - (b.tripOrder || 9999) || (a.createdAtMs || 0) - (b.createdAtMs || 0));
             return { trip, stops };
         })
@@ -3516,13 +4947,15 @@ function renderCollectorRequests() {
 
     const languageText = getLanguageText();
     const requests = getRequests();
+    const currentCollectorId = getActiveCollectorId();
     collectorBase = loadCollectorBase();
 
+    syncCollectorProfileUi();
     syncCollectorBaseUi();
     pruneSelectedPoolIds(requests);
 
-    // Capacity is always computed globally across all accepted requests (trips + standalone)
-    const acceptedLoad = getAcceptedLoad(requests);
+    // Capacity is computed per collector across their active accepted requests (trips + standalone)
+    const acceptedLoad = getAcceptedLoad(requests, currentCollectorId);
     if (capacityEl) {
         capacityEl.textContent = `${acceptedLoad} ${languageText.kgUnit} / ${MAX_CAPACITY_KG} ${languageText.kgUnit} ${languageText.loadedCountLabel}`;
         capacityEl.style.color = acceptedLoad >= MAX_CAPACITY_KG ? "#B23A32" : "";
@@ -3551,16 +4984,20 @@ function renderCollectorRequests() {
     const statusOrder = { pending: 0, accepted: 1, completed: 2 };
     const collectorEntries = requests
         .filter(req => {
-            if (req.status === "pending") return true;
-            if ((req.status === "accepted" || req.status === "completed") && !req.tripId) return true;
+            if (req.status === "pending" && !req.collectorId && !isRejectedByCollector(req, currentCollectorId)) {
+                return true;
+            }
+            if ((req.status === "accepted" || req.status === "completed") && !req.tripId && getAssignedCollectorId(req) === currentCollectorId) {
+                return true;
+            }
             return false;
         })
         .map(req => ({ req, distanceKm: getDistanceFromCollectorBase(req) }))
-        .filter(entry => entry.distanceKm !== null && entry.distanceKm <= MAX_RADIUS_KM)
+        .filter(entry => entry.req.status === "accepted" || (entry.distanceKm !== null && entry.distanceKm <= MAX_RADIUS_KM))
         .sort((a, b) => {
             const orderDiff = (statusOrder[a.req.status] ?? 9) - (statusOrder[b.req.status] ?? 9);
             if (orderDiff !== 0) return orderDiff;
-            const distDiff = a.distanceKm - b.distanceKm;
+            const distDiff = (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999);
             if (Math.abs(distDiff) > 1e-6) return distDiff;
             return (b.req.createdAtMs || 0) - (a.req.createdAtMs || 0);
         });
@@ -3617,14 +5054,151 @@ function renderCollectorRequests() {
 }
 
 
+function renderCollectorEarnings(requestsInput) {
+
+    const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
+    const languageText = getLanguageText();
+    const stats = calculateCollectorEarningsStats(requests, getActiveCollectorId());
+
+    const totalEl = document.getElementById("earnings-total");
+    const paidEl = document.getElementById("earnings-paid");
+    const pendingEl = document.getElementById("earnings-pending");
+    const todayEl = document.getElementById("earnings-today");
+    const weightEl = document.getElementById("earnings-weight");
+    const countEl = document.getElementById("earnings-count");
+    const legacyNoteEl = document.getElementById("earnings-legacy-note");
+
+    if (totalEl) totalEl.textContent = `₹${stats.totalEarnings}`;
+    if (paidEl) paidEl.textContent = `₹${stats.paidAmount}`;
+    if (pendingEl) pendingEl.textContent = `₹${stats.pendingAmount}`;
+    if (todayEl) todayEl.textContent = `₹${stats.todaysEarnings}`;
+    if (weightEl) weightEl.textContent = `${stats.totalScrapCollected} ${languageText.kgUnit}`;
+    if (countEl) countEl.textContent = String(stats.totalCompletedCount);
+    if (legacyNoteEl) {
+        legacyNoteEl.textContent = stats.unverifiedCount > 0
+            ? formatTemplate(languageText.earningsLegacyCountNote, { count: stats.unverifiedCount })
+            : "";
+    }
+
+}
+
+
+function renderCollectorHistory(requestsInput) {
+
+    const container = document.getElementById("collector-history");
+    if (!container) return;
+
+    const languageText = getLanguageText();
+    const requests = Array.isArray(requestsInput) ? requestsInput : getRequests();
+    const currentCollectorId = getActiveCollectorId();
+    const filterEl = document.getElementById("history-payment-filter");
+    const filterValue = filterEl ? filterEl.value : "all";
+
+    const completedList = requests
+        .filter(req => req.status === "completed" && getAssignedCollectorId(req) === currentCollectorId)
+        .filter(req => {
+            const verified = isVerifiedCompletedPickup(req);
+            if (filterValue === "paid") return verified && getRequestPaymentStatus(req) === "paid";
+            if (filterValue === "pending") return verified && getRequestPaymentStatus(req) === "pending";
+            if (filterValue === "legacy") return !verified;
+            return true;
+        })
+        .sort((a, b) => {
+            const diff = getRequestCompletedAtMs(b) - getRequestCompletedAtMs(a);
+            if (diff !== 0) return diff;
+            return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+        });
+
+    if (completedList.length === 0) {
+        container.innerHTML = `
+            <div class="empty-requests">
+                <p data-i18n="noCollectionHistory">${escapeHtml(languageText.noCollectionHistory)}</p>
+            </div>
+        `;
+        return;
+    }
+
+    const cardsHtml = completedList.map(req => {
+        const safeId = escapeHtml(req.id);
+        const verified = isVerifiedCompletedPickup(req);
+
+        if (!verified) {
+            const items = getRequestItems(req);
+            const estWeight = getRequestTotalWeight(req);
+            const estPrice = getRequestTotalPrice(req);
+            const titleText = items.length === 1
+                ? `${getMaterialDisplayName(items[0].material, languageText)} (${estWeight} ${languageText.kgUnit})`
+                : `${languageText.mixedScrapLabel} (${estWeight} ${languageText.kgUnit})`;
+            const breakdownHtml = items.length > 1
+                ? `<p class="request-items-breakdown">📦 ${items.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.estimatedPrice)})`).join(" • ")}</p>`
+                : "";
+
+            return `
+                <div class="request-item">
+                    <div class="request-item-info">
+                        <div class="request-item-header">
+                            <h4>${escapeHtml(titleText)}</h4>
+                            <span class="status-badge status-completed">${escapeHtml(formatStatusLabel("completed"))}</span>
+                            <span class="payment-badge payment-legacy">${escapeHtml(languageText.historicalEstimateBadge)}</span>
+                        </div>
+                        ${breakdownHtml}
+                        <p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)} • ${escapeHtml(languageText.estPrefix)} ₹${escapeHtml(estPrice)}</p>
+                        <p class="request-item-time">${escapeHtml(languageText.requestedAtLabel)} ${escapeHtml(req.createdAtLabel || languageText.justNowLabel)}</p>
+                        <p class="request-item-hint">${escapeHtml(languageText.historicalEstimateNote)}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        const actualItems = getRequestActualItems(req);
+        const actualWeight = getRequestActualWeight(req);
+        const estWeight = getRequestTotalWeight(req);
+        const finalAmount = getRequestFinalAmount(req);
+        const paymentStatus = getRequestPaymentStatus(req);
+        const titleText = actualItems.length === 1
+            ? `${getMaterialDisplayName(actualItems[0].material, languageText)} (${actualWeight} ${languageText.kgUnit})`
+            : `${languageText.mixedScrapLabel} (${actualWeight} ${languageText.kgUnit})`;
+        const breakdownHtml = actualItems.length > 0
+            ? `<p class="request-items-breakdown">⚖️ ${actualItems.map(item => `${escapeHtml(getMaterialDisplayName(item.material, languageText))}: ${escapeHtml(item.actualWeight)} ${escapeHtml(languageText.kgUnit)} (₹${escapeHtml(item.finalPrice)})`).join(" • ")}</p>`
+            : "";
+        const paymentBadgeText = paymentStatus === "paid" ? languageText.paymentPaid : languageText.paymentPending;
+        const markPaidHtml = paymentStatus === "pending"
+            ? `<div class="request-item-actions"><button type="button" class="action-btn mark-paid-btn" onclick="markRequestPaid('${safeId}')">${escapeHtml(languageText.markPaidBtn)}</button></div>`
+            : "";
+
+        return `
+            <div class="request-item">
+                <div class="request-item-info">
+                    <div class="request-item-header">
+                        <h4>${escapeHtml(titleText)}</h4>
+                        <span class="status-badge status-completed">${escapeHtml(formatStatusLabel("completed"))}</span>
+                        <span class="payment-badge payment-${escapeHtml(paymentStatus)}">${escapeHtml(paymentBadgeText)}</span>
+                    </div>
+                    ${breakdownHtml}
+                    <p class="request-item-meta">📍 ${escapeHtml(req.location)} • ${escapeHtml(languageText.nearLabel)} ${escapeHtml(req.landmark)} • ${escapeHtml(languageText.finalAmountBadgeLabel)}: ₹${escapeHtml(finalAmount)} (${escapeHtml(languageText.estimatedWeightShortLabel)}: ${escapeHtml(estWeight)} ${escapeHtml(languageText.kgUnit)})</p>
+                    <p class="request-item-time">${escapeHtml(languageText.completedAtLabel)}: ${escapeHtml(req.completedAtLabel || req.createdAtLabel || languageText.justNowLabel)}</p>
+                </div>
+                ${markPaidHtml}
+            </div>
+        `;
+    }).join("");
+
+    container.innerHTML = `<div class="requests-list">${cardsHtml}</div>`;
+
+}
+
+
 function refreshAllDashboards() {
 
     syncMaterialRowButtons();
     updatePayoutPreview();
+    syncCollectorProfileUi();
     syncAvailabilityButton();
     syncCollectorBaseUi();
     renderCustomerRequests();
     renderCollectorRequests();
+    renderCollectorEarnings();
+    renderCollectorHistory();
 
 }
 
@@ -3634,6 +5208,8 @@ function refreshAllDashboards() {
 // =====================================
 
 function acceptRequest(id) {
+
+    const currentCollectorId = getActiveCollectorId();
 
     if (!collectorOnline) {
         setCollectorFeedbackState("feedbackOnlineFirstAccept", null, true);
@@ -3648,14 +5224,31 @@ function acceptRequest(id) {
     }
 
     const requests = getRequests();
-    const target = requests.find(req => req.id === id && req.status === "pending");
+    const existing = requests.find(req => req.id === id);
 
-    if (!target) {
+    if (!existing) {
         selectedPoolIds.delete(id);
         refreshAllDashboards();
         return;
     }
 
+    if (existing.status !== "pending" || existing.collectorId) {
+        selectedPoolIds.delete(id);
+        if (existing.collectorId && existing.collectorId !== currentCollectorId) {
+            setCollectorFeedbackState("assignedToOtherError", null, true);
+        }
+        refreshAllDashboards();
+        return;
+    }
+
+    if (isRejectedByCollector(existing, currentCollectorId)) {
+        selectedPoolIds.delete(id);
+        setCollectorFeedbackState("feedbackAlreadyRejected", null, true);
+        refreshAllDashboards();
+        return;
+    }
+
+    const target = existing;
     const radiusCheck = verifyWithinServiceRadius(target, collectorBase);
     if (!radiusCheck.ok) {
         selectedPoolIds.delete(id);
@@ -3671,7 +5264,7 @@ function acceptRequest(id) {
     }
 
     const reqWeight = getRequestTotalWeight(target);
-    const currentLoad = getAcceptedLoad(requests);
+    const currentLoad = getAcceptedLoad(requests, currentCollectorId);
     const nextLoad = roundWeight(currentLoad + reqWeight);
 
     if (nextLoad > MAX_CAPACITY_KG) {
@@ -3684,6 +5277,7 @@ function acceptRequest(id) {
     }
 
     target.status = "accepted";
+    target.collectorId = currentCollectorId;
     target.pickupStarted = false;
     target.tripId = null;
     target.tripOrder = null;
@@ -3700,6 +5294,8 @@ function acceptRequest(id) {
 
 
 function acceptPooledRequests() {
+
+    const currentCollectorId = getActiveCollectorId();
 
     if (!collectorOnline) {
         setCollectorFeedbackState("feedbackOnlineFirstTrip", null, true);
@@ -3725,7 +5321,7 @@ function acceptPooledRequests() {
 
     for (const id of uniqueIds) {
         const req = byId.get(id);
-        if (!req || req.status !== "pending") {
+        if (!req || req.status !== "pending" || req.collectorId || isRejectedByCollector(req, currentCollectorId)) {
             pruneSelectedPoolIds(requests);
             setCollectorFeedbackState("feedbackTripCancelledUnavailable", null, true);
             refreshAllDashboards();
@@ -3748,7 +5344,7 @@ function acceptPooledRequests() {
     }
 
     const batchWeight = roundWeight(targets.reduce((sum, req) => sum + getRequestTotalWeight(req), 0));
-    const currentLoad = getAcceptedLoad(requests);
+    const currentLoad = getAcceptedLoad(requests, currentCollectorId);
     const nextLoad = roundWeight(currentLoad + batchWeight);
 
     if (nextLoad > MAX_CAPACITY_KG) {
@@ -3761,13 +5357,15 @@ function acceptPooledRequests() {
     }
 
     const trips = getTrips();
-    const nextTripNumber = trips.reduce((max, trip) => {
+    const collectorTrips = trips.filter(trip => getAssignedCollectorId(trip) === currentCollectorId);
+    const nextTripNumber = collectorTrips.reduce((max, trip) => {
         const parsed = Number(trip.tripNumber) || Number(String(trip.label || "").replace(/\D+/g, "")) || 0;
         return parsed > max ? parsed : max;
     }, 0) + 1;
 
     const newTrip = {
         id: "trip_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        collectorId: currentCollectorId,
         tripNumber: nextTripNumber,
         label: `Trip #${nextTripNumber}`,
         status: "planned",
@@ -3776,6 +5374,7 @@ function acceptPooledRequests() {
 
     targets.forEach((req, index) => {
         req.status = "accepted";
+        req.collectorId = currentCollectorId;
         req.pickupStarted = false;
         req.tripId = newTrip.id;
         req.tripOrder = index + 1;
@@ -3804,9 +5403,13 @@ function acceptPooledRequests() {
 function startPickup(id) {
 
     const requests = getRequests();
-    const target = requests.find(req => req.id === id && req.status === "accepted");
+    const currentCollectorId = getActiveCollectorId();
+    const target = requests.find(
+        req => req.id === id && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
+    );
 
     if (!target) {
+        setCollectorFeedbackState("feedbackAssignedOther", null, true);
         refreshAllDashboards();
         return;
     }
@@ -3823,20 +5426,26 @@ function startPickup(id) {
 function releaseRequest(id) {
 
     const requests = getRequests();
-    const target = requests.find(req => req.id === id && req.status === "accepted");
+    const currentCollectorId = getActiveCollectorId();
+    const target = requests.find(
+        req => req.id === id && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
+    );
 
     if (!target) {
+        setCollectorFeedbackState("feedbackAssignedOther", null, true);
         refreshAllDashboards();
         return;
     }
 
     target.status = "pending";
+    target.collectorId = null;
     target.tripId = null;
     target.tripOrder = null;
     target.pickupStarted = false;
 
     syncTripsWithRequests(requests);
     saveRequests(requests);
+    recheckUnmatchedRequests(requests);
     setCollectorFeedbackState("feedbackReleasedToPending", null, false);
     refreshAllDashboards();
 
@@ -3846,8 +5455,14 @@ function releaseRequest(id) {
 function moveTripStop(id, direction) {
 
     const requests = getRequests();
+    const currentCollectorId = getActiveCollectorId();
     const target = requests.find(
-        req => req.id === id && req.status === "accepted" && req.tripId && !isPickupStarted(req)
+        req =>
+            req.id === id &&
+            req.status === "accepted" &&
+            req.tripId &&
+            !isPickupStarted(req) &&
+            getAssignedCollectorId(req) === currentCollectorId
     );
 
     if (!target) {
@@ -3856,7 +5471,12 @@ function moveTripStop(id, direction) {
     }
 
     const stops = requests
-        .filter(req => req.tripId === target.tripId && (req.status === "accepted" || req.status === "completed"))
+        .filter(
+            req =>
+                req.tripId === target.tripId &&
+                (req.status === "accepted" || req.status === "completed") &&
+                getAssignedCollectorId(req) === currentCollectorId
+        )
         .sort((a, b) => (a.tripOrder || 9999) - (b.tripOrder || 9999) || (a.createdAtMs || 0) - (b.createdAtMs || 0));
 
     const currentIndex = stops.findIndex(stop => stop.id === id);
@@ -3888,7 +5508,8 @@ function moveTripStop(id, direction) {
 function rejectRequest(id) {
 
     const requests = getRequests();
-    const target = requests.find(req => req.id === id && req.status === "pending");
+    const currentCollectorId = getActiveCollectorId();
+    const target = requests.find(req => req.id === id && req.status === "pending" && !req.collectorId);
 
     if (!target) {
         selectedPoolIds.delete(id);
@@ -3896,10 +5517,13 @@ function rejectRequest(id) {
         return;
     }
 
-    target.status = "rejected";
-    target.pickupStarted = false;
-    target.tripId = null;
-    target.tripOrder = null;
+    if (!Array.isArray(target.rejectedBy)) {
+        target.rejectedBy = [];
+    }
+    if (!target.rejectedBy.includes(currentCollectorId)) {
+        target.rejectedBy.push(currentCollectorId);
+    }
+
     selectedPoolIds.delete(id);
     saveRequests(requests);
     setCollectorFeedbackState("feedbackRequestRejected", null, false);
@@ -3908,21 +5532,333 @@ function rejectRequest(id) {
 }
 
 
-function completeRequest(id) {
+function getCompletionErrorText(stateKey, languageText) {
+
+    const map = {
+        weight: languageText.completeWeightInvalidError,
+        amount: languageText.completeFinalAmountInvalidError,
+        payment: languageText.completePaymentStatusError
+    };
+
+    return map[stateKey] || "";
+
+}
+
+
+function syncCompleteModalLabels() {
+
+    if (!completingRequestId) return;
+
+    const modal = document.getElementById("complete-pickup-modal");
+    if (!modal || modal.style.display === "none") return;
 
     const requests = getRequests();
-    const target = requests.find(req => req.id === id && req.status === "accepted");
-
+    const currentCollectorId = getActiveCollectorId();
+    const target = requests.find(
+        req => req.id === completingRequestId && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
+    );
     if (!target) {
+        closeCompletePickupModal();
+        return;
+    }
+
+    const languageText = getLanguageText();
+    const summaryEl = document.getElementById("complete-modal-summary");
+    if (summaryEl) {
+        const estWeight = getRequestTotalWeight(target);
+        const estPrice = getRequestTotalPrice(target);
+        summaryEl.textContent = `📍 ${target.location} • ${languageText.nearLabel} ${target.landmark} • ${languageText.customerEstLabel}: ${estWeight} ${languageText.kgUnit} (₹${estPrice})`;
+    }
+
+    document.querySelectorAll("#complete-modal-items .complete-item-row").forEach(row => {
+        const material = row.dataset.material || "";
+        const unitPrice = Number(row.dataset.unitPrice) || 0;
+        const estWeight = row.dataset.estWeight || "0";
+        const nameEl = row.querySelector(".complete-item-name");
+        const hintEl = row.querySelector(".complete-item-hint");
+        const inputEl = row.querySelector(".complete-weight-input");
+        const displayName = getMaterialDisplayName(material, languageText);
+
+        if (nameEl) nameEl.textContent = displayName;
+        if (hintEl) {
+            hintEl.textContent = `${languageText.completeModalEstPrefix}: ${estWeight} ${languageText.kgUnit} • ₹${unitPrice}/${languageText.kgUnit}`;
+        }
+        if (inputEl) {
+            inputEl.setAttribute("aria-label", `${displayName} (${languageText.actualWeightLabel})`);
+        }
+    });
+
+    const errorEl = document.getElementById("complete-modal-error");
+    if (errorEl && errorEl.dataset.state) {
+        errorEl.textContent = getCompletionErrorText(errorEl.dataset.state, languageText);
+    }
+
+    updateCompletionModalTotals();
+
+}
+
+
+function updateCompletionModalTotals() {
+
+    const rows = Array.from(document.querySelectorAll("#complete-modal-items .complete-item-row"));
+    const totalEl = document.getElementById("complete-actual-total");
+    const calcEl = document.getElementById("complete-calculated-amount");
+    const finalInput = document.getElementById("complete-final-amount");
+    const languageText = getLanguageText();
+
+    let totalWeight = 0;
+    let totalAmount = 0;
+    let hasAnyPositive = false;
+
+    rows.forEach(row => {
+        const unitPrice = Number(row.dataset.unitPrice) || 0;
+        const inputEl = row.querySelector(".complete-weight-input");
+        const rowEstEl = row.querySelector(".row-estimate");
+        const raw = inputEl ? inputEl.value.trim() : "";
+        const hasBad = Boolean(inputEl && inputEl.validity && inputEl.validity.badInput);
+        const weight = raw === "" || hasBad ? NaN : Number(raw);
+
+        if (!Number.isFinite(weight) || weight <= 0) {
+            if (rowEstEl) rowEstEl.textContent = "—";
+            return;
+        }
+
+        hasAnyPositive = true;
+        const cleanWeight = roundWeight(weight);
+        const rowAmount = round2(cleanWeight * unitPrice);
+        totalWeight = roundWeight(totalWeight + cleanWeight);
+        totalAmount = round2(totalAmount + rowAmount);
+        if (rowEstEl) rowEstEl.textContent = `₹${rowAmount}`;
+    });
+
+    if (totalEl) totalEl.textContent = `${totalWeight} ${languageText.kgUnit}`;
+    if (calcEl) calcEl.textContent = `₹${totalAmount}`;
+    if (finalInput && !isFinalAmountManuallyEdited) {
+        finalInput.value = hasAnyPositive ? String(totalAmount) : "";
+    }
+
+}
+
+
+function openCompletePickupModal(id) {
+
+    const modal = document.getElementById("complete-pickup-modal");
+    const itemsEl = document.getElementById("complete-modal-items");
+    const finalInput = document.getElementById("complete-final-amount");
+    const paymentSelect = document.getElementById("complete-payment-status");
+    const errorEl = document.getElementById("complete-modal-error");
+
+    if (!modal || !itemsEl) return;
+
+    const requests = getRequests();
+    const currentCollectorId = getActiveCollectorId();
+    const target = requests.find(
+        req => req.id === id && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
+    );
+    if (!target) {
+        setCollectorFeedbackState("feedbackAssignedOther", null, true);
         refreshAllDashboards();
         return;
     }
 
+    const languageText = getLanguageText();
+    const items = getRequestItems(target);
+    completingRequestId = id;
+    isFinalAmountManuallyEdited = false;
+
+    itemsEl.innerHTML = items.map(item => {
+        const displayName = getMaterialDisplayName(item.material, languageText);
+        return `
+            <div class="complete-item-row" data-material="${escapeHtml(item.material)}" data-unit-price="${escapeHtml(item.unitPrice)}" data-est-weight="${escapeHtml(item.weight)}">
+                <div class="complete-item-info">
+                    <strong class="complete-item-name">${escapeHtml(displayName)}</strong>
+                    <small class="complete-item-hint">${escapeHtml(languageText.completeModalEstPrefix)}: ${escapeHtml(item.weight)} ${escapeHtml(languageText.kgUnit)} • ₹${escapeHtml(item.unitPrice)}/${escapeHtml(languageText.kgUnit)}</small>
+                </div>
+                <input type="number" class="weight-input complete-weight-input" step="any" inputmode="decimal"
+                    placeholder="${escapeHtml(languageText.weightPlaceholder)}"
+                    data-i18n-placeholder="weightPlaceholder"
+                    aria-label="${escapeHtml(displayName)} (${escapeHtml(languageText.actualWeightLabel)})">
+                <span class="row-estimate">—</span>
+            </div>
+        `;
+    }).join("");
+
+    if (finalInput) finalInput.value = "";
+    if (paymentSelect) paymentSelect.value = "";
+    if (errorEl) {
+        errorEl.textContent = "";
+        delete errorEl.dataset.state;
+    }
+
+    modal.style.display = "flex";
+    syncCompleteModalLabels();
+
+}
+
+
+function closeCompletePickupModal() {
+
+    const modal = document.getElementById("complete-pickup-modal");
+    const itemsEl = document.getElementById("complete-modal-items");
+    const errorEl = document.getElementById("complete-modal-error");
+
+    completingRequestId = null;
+    isFinalAmountManuallyEdited = false;
+    if (itemsEl) itemsEl.innerHTML = "";
+    if (errorEl) {
+        errorEl.textContent = "";
+        delete errorEl.dataset.state;
+    }
+    if (modal) modal.style.display = "none";
+
+}
+
+
+function submitCompletedPickup() {
+
+    if (!completingRequestId) {
+        closeCompletePickupModal();
+        return;
+    }
+
+    const errorEl = document.getElementById("complete-modal-error");
+    const finalInput = document.getElementById("complete-final-amount");
+    const paymentSelect = document.getElementById("complete-payment-status");
+    const languageText = getLanguageText();
+
+    const rows = Array.from(document.querySelectorAll("#complete-modal-items .complete-item-row"));
+    const actualItems = [];
+    let hasInvalidWeight = rows.length === 0;
+    let actualTotalWeight = 0;
+    let calculatedAmount = 0;
+
+    rows.forEach(row => {
+        const material = row.dataset.material || "";
+        const unitPrice = Number(row.dataset.unitPrice) || SCRAP_PRICES[material] || 0;
+        const estimatedWeight = roundWeight(row.dataset.estWeight || 0);
+        const inputEl = row.querySelector(".complete-weight-input");
+        const raw = inputEl ? inputEl.value.trim() : "";
+        const hasBad = Boolean(inputEl && inputEl.validity && inputEl.validity.badInput);
+        const weight = raw === "" || hasBad ? NaN : Number(raw);
+
+        if (!material || !Number.isFinite(weight) || weight <= 0) {
+            hasInvalidWeight = true;
+            return;
+        }
+
+        const cleanWeight = roundWeight(weight);
+        const finalPrice = round2(cleanWeight * unitPrice);
+        actualTotalWeight = roundWeight(actualTotalWeight + cleanWeight);
+        calculatedAmount = round2(calculatedAmount + finalPrice);
+        actualItems.push({
+            material,
+            estimatedWeight,
+            actualWeight: cleanWeight,
+            unitPrice,
+            finalPrice
+        });
+    });
+
+    if (hasInvalidWeight || actualItems.length === 0 || actualTotalWeight <= 0) {
+        if (errorEl) {
+            errorEl.dataset.state = "weight";
+            errorEl.textContent = languageText.completeWeightInvalidError;
+        }
+        return;
+    }
+
+    const rawFinal = finalInput ? finalInput.value.trim() : "";
+    const hasBadFinal = Boolean(finalInput && finalInput.validity && finalInput.validity.badInput);
+    const parsedFinal = rawFinal === "" || hasBadFinal ? NaN : Number(rawFinal);
+
+    if (!Number.isFinite(parsedFinal) || parsedFinal < 0) {
+        if (errorEl) {
+            errorEl.dataset.state = "amount";
+            errorEl.textContent = languageText.completeFinalAmountInvalidError;
+        }
+        return;
+    }
+
+    const paymentStatus = paymentSelect ? paymentSelect.value : "";
+    if (paymentStatus !== "paid" && paymentStatus !== "pending") {
+        if (errorEl) {
+            errorEl.dataset.state = "payment";
+            errorEl.textContent = languageText.completePaymentStatusError;
+        }
+        return;
+    }
+
+    const requests = getRequests();
+    const currentCollectorId = getActiveCollectorId();
+    const target = requests.find(
+        req => req.id === completingRequestId && req.status === "accepted" && getAssignedCollectorId(req) === currentCollectorId
+    );
+    if (!target) {
+        closeCompletePickupModal();
+        setCollectorFeedbackState("feedbackAssignedOther", null, true);
+        refreshAllDashboards();
+        return;
+    }
+
+    const nowMs = Date.now();
     target.status = "completed";
     target.pickupStarted = true;
+    target.completedAtMs = nowMs;
+    target.completedAtLabel = new Date(nowMs).toLocaleString([], {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+    target.collectionVerified = true;
+    target.actualItems = actualItems;
+    target.actualTotalWeight = actualTotalWeight;
+    target.calculatedAmount = calculatedAmount;
+    target.finalAmount = round2(parsedFinal);
+    target.paymentStatus = paymentStatus;
+    target.paidAtMs = paymentStatus === "paid" ? nowMs : null;
+
     syncTripsWithRequests(requests);
     saveRequests(requests);
+    recheckUnmatchedRequests(requests);
+    closeCompletePickupModal();
     setCollectorFeedbackState("feedbackRequestCompleted", null, false);
+    refreshAllDashboards();
+
+}
+
+
+function completeRequest(id) {
+
+    openCompletePickupModal(id);
+
+}
+
+
+function markRequestPaid(id) {
+
+    const requests = getRequests();
+    const currentCollectorId = getActiveCollectorId();
+    const target = requests.find(
+        req =>
+            req.id === id &&
+            isVerifiedCompletedPickup(req) &&
+            getRequestPaymentStatus(req) === "pending" &&
+            getAssignedCollectorId(req) === currentCollectorId
+    );
+
+    if (!target) {
+        setCollectorFeedbackState("feedbackAssignedOther", null, true);
+        refreshAllDashboards();
+        return;
+    }
+
+    target.paymentStatus = "paid";
+    target.paidAtMs = Date.now();
+
+    saveRequests(requests);
+    setCollectorFeedbackState("feedbackPaymentMarkedPaid", null, false);
     refreshAllDashboards();
 
 }
@@ -3933,7 +5869,7 @@ function cancelRequest(id) {
     const requests = getRequests();
     const target = requests.find(req => req.id === id);
 
-    if (!target || (target.status !== "pending" && target.status !== "accepted")) {
+    if (!target || (target.status !== "unmatched" && target.status !== "pending" && target.status !== "accepted")) {
         refreshAllDashboards();
         return;
     }
@@ -3954,6 +5890,7 @@ function cancelRequest(id) {
     }
 
     target.status = "cancelled";
+    target.collectorId = null;
     target.tripId = null;
     target.tripOrder = null;
     target.pickupStarted = false;
@@ -3961,6 +5898,7 @@ function cancelRequest(id) {
 
     syncTripsWithRequests(requests);
     saveRequests(requests);
+    recheckUnmatchedRequests(requests);
 
     if (message) {
         message.style.color = "#176B3A";
@@ -3983,7 +5921,9 @@ function toggleAvailability() {
 
     collectorOnline = !collectorOnline;
     saveCollectorOnline(collectorOnline);
+    recheckUnmatchedRequests();
     syncAvailabilityButton();
+    syncCollectorProfileUi();
 
     if (collectorOnline) {
         setCollectorFeedbackState("feedbackCollectorOnline", null, false);
@@ -4005,13 +5945,27 @@ window.addEventListener("storage", event => {
     if (
         event.key === STORAGE_KEY ||
         event.key === TRIPS_KEY ||
+        event.key === COLLECTORS_KEY ||
         event.key === ONLINE_KEY ||
         event.key === BASE_LOCATION_KEY ||
         event.key === null
     ) {
+        const prevBase = collectorBase;
+        if (
+            event.key === STORAGE_KEY ||
+            event.key === TRIPS_KEY ||
+            event.key === COLLECTORS_KEY ||
+            event.key === null
+        ) {
+            lastMigratedRequestsRaw = null;
+            lastMigratedTripsRaw = null;
+        }
+        ensureCollectorsMigrated(true);
+        activeCollectorId = getActiveCollectorId();
         collectorOnline = loadCollectorOnline();
         collectorBase = loadCollectorBase();
-        if (event.key === BASE_LOCATION_KEY || event.key === null) {
+        recheckUnmatchedRequests();
+        if (event.key === null || JSON.stringify(prevBase) !== JSON.stringify(collectorBase)) {
             isEditingCollectorBase = false;
         }
         refreshAllDashboards();
@@ -4032,8 +5986,23 @@ function initializeApp() {
         materialRowsContainer.addEventListener("input", updatePayoutPreview);
     }
 
+    const completeModalItems = document.getElementById("complete-modal-items");
+    if (completeModalItems) {
+        completeModalItems.addEventListener("input", updateCompletionModalTotals);
+    }
+
+    const completeFinalAmountInput = document.getElementById("complete-final-amount");
+    if (completeFinalAmountInput) {
+        completeFinalAmountInput.addEventListener("input", () => {
+            isFinalAmountManuallyEdited = true;
+        });
+    }
+
+    ensureCollectorsMigrated(true);
+    activeCollectorId = getActiveCollectorId();
     collectorOnline = loadCollectorOnline();
     collectorBase = loadCollectorBase();
+    recheckUnmatchedRequests();
     syncMaterialRowButtons();
     changeLanguage();
 
